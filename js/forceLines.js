@@ -411,6 +411,51 @@ export class ForceLineEngine {
     this._lastSig = '';
     this.livePins = [];
     this.livePrimaryStrain = 0;
+    this.theme = 'dark';
+  }
+
+  setTheme(theme) {
+    this.theme = theme === 'light' ? 'light' : 'dark';
+    const isLight = this.theme === 'light';
+    if (isLight) {
+      this.matStreamConcentric.uniforms.uBaseColor.value.setHex(0x0284c7);
+      this.matStreamConcentric.uniforms.uHeadColor.value.setHex(0xe0f2fe);
+      this.matStreamEccentric.uniforms.uBaseColor.value.setHex(0x7e22ce);
+      this.matStreamEccentric.uniforms.uHeadColor.value.setHex(0xf5d0fe);
+      this.matStreamSecondary.uniforms.uBaseColor.value.setHex(0x0369a1);
+      this.matStreamSecondary.uniforms.uHeadColor.value.setHex(0xe0f2fe);
+      this.matGhostConcentric.uniforms.uBaseColor.value.setHex(0x0284c7);
+      this.matGhostConcentric.uniforms.uOpacity.value = 0.42;
+      this.matGhostEccentric.uniforms.uBaseColor.value.setHex(0x7e22ce);
+      this.matGhostEccentric.uniforms.uOpacity.value = 0.42;
+      this.matGhostSecondary.uniforms.uBaseColor.value.setHex(0x0369a1);
+      this.matGhostSecondary.uniforms.uOpacity.value = 0.28;
+      this.matDartConcentric.color.setHex(0x0ea5e9);
+      this.matDartEccentric.color.setHex(0xa855f7);
+      this.matDartSecondary.color.setHex(0x0284c7);
+      this.matResist.color.setHex(0x0284c7);
+      this.matOrigin.color.setHex(0x0284c7);
+      this.matInsert.color.setHex(0xd97706);
+    } else {
+      this.matStreamConcentric.uniforms.uBaseColor.value.setHex(0x06b6d4);
+      this.matStreamConcentric.uniforms.uHeadColor.value.setHex(0xffffff);
+      this.matStreamEccentric.uniforms.uBaseColor.value.setHex(0xa855f7);
+      this.matStreamEccentric.uniforms.uHeadColor.value.setHex(0xffffff);
+      this.matStreamSecondary.uniforms.uBaseColor.value.setHex(0x38bdf8);
+      this.matStreamSecondary.uniforms.uHeadColor.value.setHex(0xe0f2fe);
+      this.matGhostConcentric.uniforms.uBaseColor.value.setHex(0x22d3ee);
+      this.matGhostConcentric.uniforms.uOpacity.value = 0.36;
+      this.matGhostEccentric.uniforms.uBaseColor.value.setHex(0xc084fc);
+      this.matGhostEccentric.uniforms.uOpacity.value = 0.38;
+      this.matGhostSecondary.uniforms.uBaseColor.value.setHex(0x7dd3fc);
+      this.matGhostSecondary.uniforms.uOpacity.value = 0.22;
+      this.matDartConcentric.color.setHex(0x67e8f9);
+      this.matDartEccentric.color.setHex(0xf0abfc);
+      this.matDartSecondary.color.setHex(0xbae6fd);
+      this.matResist.color.setHex(0x38bdf8);
+      this.matOrigin.color.setHex(0x38bdf8);
+      this.matInsert.color.setHex(0xfacc15);
+    }
   }
 
   _makeMarker(coreGeo, outlineGeo, mat) {

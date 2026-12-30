@@ -131,6 +131,11 @@ export class PaletteEngine {
     this._tmpRGB = [0, 0, 0];
     this._pickChanged = true;
     this.peeledCells = new Set();
+    this.theme = 'dark';
+  }
+
+  setTheme(theme) {
+    this.theme = theme === 'light' ? 'light' : 'dark';
   }
 
   _writeCell(buf, cell, r, g, b, a, shadeMin) {
@@ -183,19 +188,22 @@ export class PaletteEngine {
       pulse,              // 0..1 gentle contraction pulse
     } = opts;
 
+    const isLight = this.theme === 'light';
     const isIsolate = viewMode === 'isolate' || viewMode === 'xray';
+    const volNone = isLight ? [124, 138, 158] : COLOR_VOL_NONE;
+    const isolateBg = isLight ? [132, 146, 166] : COLOR_MUSCLE_ISOLATE_BG;
     const hasSelection = selectedBases && selectedBases.size > 0;
     const selectedOrder = hasSelection ? [...selectedBases] : [];
     const bgColor = isIsolate
-      ? COLOR_MUSCLE_ISOLATE_BG
+      ? isolateBg
       : mode === 'planner'
-      ? COLOR_VOL_NONE
+      ? volNone
       : mode === 'movement'
-      ? [76, 50, 58]
+      ? (isLight ? [116, 86, 94] : [76, 50, 58])
       : hasSelection
-      ? COLOR_MUSCLE_MUTED
+      ? (isLight ? [126, 86, 94] : COLOR_MUSCLE_MUTED)
       : COLOR_MUSCLE_NATURAL;
-    const bgShade = isIsolate ? 0.50 : mode === 'planner' ? 0.56 : 0.40;
+    const bgShade = isIsolate ? (isLight ? 0.62 : 0.50) : mode === 'planner' ? (isLight ? 0.68 : 0.56) : (isLight ? 0.50 : 0.40);
     const tmp = this._tmpRGB;
 
     this.peeledCells.clear();
@@ -234,7 +242,7 @@ export class PaletteEngine {
           if (vol.status === 'optimal') { target = COLOR_VOL_OPT; glow = 0.24; }
           else if (vol.status === 'high') { target = COLOR_VOL_HIGH; glow = 0.28; }
           else if (vol.status === 'excess') { target = COLOR_VOL_EXCESS; glow = 0.34; }
-          lerpRGB(tmp, COLOR_VOL_NONE, target, isSelected ? 1.0 : 0.84);
+          lerpRGB(tmp, volNone, target, isSelected ? 1.0 : 0.84);
           if (isHovered) lerpRGB(tmp, tmp, [255, 255, 255], 0.28);
           if (isSelected) glow += 0.16;
           this._writeCell(this.albedoData, cell, tmp[0], tmp[1], tmp[2], 255, 0.62);

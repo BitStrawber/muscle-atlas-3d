@@ -2498,3 +2498,800 @@ html, body {
 @media (max-width: 390px) {
   .brand-text { display: none; }
 }
+
+/* =====================================================================
+   v2.2: Redesigned Weekly Workout Planner Workbench
+   ===================================================================== */
+.theme-toggle-btn {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.rt-adj {
+  padding: 2px 7px;
+  border-radius: 99px;
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rt-adj:hover { background: rgba(16, 185, 129, 0.3); color: #fff; }
+
+/* Left Quick-Add Exercise Bank */
+.qadd-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: #a7f3d0;
+}
+.qadd-header strong { color: var(--text-primary); }
+.qadd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qadd-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--panel-border);
+  background: var(--card-bg);
+  transition: all 0.14s ease;
+}
+.qadd-card:hover { background: var(--card-hover); border-color: rgba(16, 185, 129, 0.4); }
+.qadd-card.in-day { border-color: rgba(16, 185, 129, 0.45); }
+.qadd-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.qadd-title-row { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--text-primary); min-width: 0; }
+.qadd-title-row > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qadd-sub { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qadd-count {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+.qadd-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.qadd-btn {
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.18);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qadd-btn:hover { background: rgba(16, 185, 129, 0.34); color: #fff; }
+.qadd-3d-btn {
+  padding: 5px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--panel-border);
+  background: rgba(30, 41, 59, 0.55);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.qadd-3d-btn:hover { color: var(--text-primary); border-color: rgba(56, 189, 248, 0.55); }
+
+/* Right Workbench Header & Manage Drawer */
+.planner-top-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.planner-top-row .planner-input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+}
+.planner-chip-btn {
+  flex-shrink: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--panel-border);
+  background: rgba(24, 34, 52, 0.78);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.planner-chip-btn:hover { color: var(--text-primary); border-color: rgba(56, 189, 248, 0.5); }
+.planner-chip-btn.accent {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+.planner-chip-btn.mobile-only { display: none; }
+@media (max-width: 900px) {
+  .planner-chip-btn.mobile-only { display: inline-flex; align-items: center; }
+}
+
+.planner-manage-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 9px;
+  background: rgba(11, 16, 28, 0.62);
+  border: 1px solid var(--panel-border);
+}
+.planner-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.planner-manage-actions .planner-ghost-btn {
+  flex: 1 1 auto;
+  padding: 4px 7px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.planner-manage-actions .planner-ghost-btn.danger:hover {
+  border-color: rgba(239, 68, 68, 0.65);
+  color: #fca5a5;
+}
+.planner-copy-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.planner-copy-row select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--panel-border);
+  background: rgba(15, 23, 38, 0.88);
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+/* Sticky Mon-Sun Horizontal Strip */
+.planner-week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.pws-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border-radius: 8px;
+  border: 1px solid var(--panel-border);
+  background: rgba(16, 23, 36, 0.68);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.14s ease;
+  min-width: 0;
+}
+.pws-day:hover { background: var(--card-hover); color: var(--text-primary); }
+.pws-day.active {
+  border-color: rgba(16, 185, 129, 0.85);
+  background: rgba(16, 185, 129, 0.18);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
+}
+.pws-day.done .pws-meta { color: #34d399; font-weight: 700; }
+.pws-day.rest .pws-meta { opacity: 0.6; }
+.pws-label { font-size: 11.5px; font-weight: 700; }
+.pws-meta { font-size: 9.5px; white-space: nowrap; }
+
+/* Sub-Tabs (Today's Workout / Volume Balance) */
+.planner-subtabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(11, 16, 28, 0.72);
+  border: 1px solid var(--panel-border);
+}
+.planner-subtab {
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.planner-subtab.active {
+  background: rgba(16, 185, 129, 0.22);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.45);
+}
+
+/* Day Summary Bar */
+.planner-summary-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 2px;
+}
+.psb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.psb-top strong { color: #6ee7b7; }
+.psb-track {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.18);
+  overflow: hidden;
+}
+.psb-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #10b981, #38bdf8);
+  transition: width 0.2s ease;
+}
+
+/* Upgraded Exercise Card */
+.pi-muscle-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pi-mtag {
+  font-size: 9.8px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.13);
+  color: #7dd3fc;
+}
+.pi-mtag.assist {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+}
+.pi-3d-btn {
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pi-3d-btn:hover { background: rgba(56, 189, 248, 0.28); color: #fff; }
+
+.pi-stepper {
+  display: flex;
+  align-items: center;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(15, 23, 38, 0.9);
+}
+.pi-step-btn {
+  width: 22px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pi-step-btn:hover { background: rgba(56, 189, 248, 0.18); color: #fff; }
+.pi-step-val {
+  flex: 1;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.pi-sets-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.pi-circles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.set-circle-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(24, 34, 52, 0.72);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.13s ease;
+}
+.set-circle-btn.done {
+  background: rgba(16, 185, 129, 0.32);
+  border-color: #34d399;
+  color: #ecfdf5;
+}
+.pi-check-next-btn {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 99px;
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.18);
+  color: #a7f3d0;
+  font-size: 10.8px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pi-check-next-btn:hover:not(:disabled) { background: rgba(16, 185, 129, 0.35); color: #fff; }
+.pi-check-next-btn:disabled { opacity: 0.55; cursor: default; }
+
+/* Multi-add Picker Footer */
+.picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--panel-border);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.picker-done-btn {
+  width: auto;
+  padding: 7px 18px;
+  flex-shrink: 0;
+}
+.picker-item.added {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+/* =====================================================================
+   v2.2: Clinical Daylight (Light) Theme — Full UI & Overlay Overrides
+   ===================================================================== */
+:root[data-theme="light"] {
+  --bg-deep: #eef3f9;
+  --bg-studio-center: #f8fafc;
+  --panel-bg: rgba(255, 255, 255, 0.91);
+  --panel-border: rgba(15, 23, 42, 0.11);
+  --card-bg: rgba(248, 250, 252, 0.94);
+  --card-hover: rgba(232, 241, 252, 0.98);
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+}
+
+:root[data-theme="light"] #app {
+  background: radial-gradient(circle at 50% 42%, #ffffff 0%, #edf3f9 58%, #dde7f2 100%);
+}
+
+:root[data-theme="light"] .topbar {
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+
+:root[data-theme="light"] .brand-accent {
+  background: linear-gradient(90deg, #0284c7, #ea580c);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-theme="light"] .mode-switch,
+:root[data-theme="light"] .segmented {
+  background: rgba(226, 232, 240, 0.72);
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme="light"] .mode-btn.active,
+:root[data-theme="light"] .seg-btn.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+}
+
+:root[data-theme="light"] .chip-toggle,
+:root[data-theme="light"] .icon-toggle,
+:root[data-theme="light"] .region-tab,
+:root[data-theme="light"] .head-pill,
+:root[data-theme="light"] .peel-chip,
+:root[data-theme="light"] .planner-ghost-btn,
+:root[data-theme="light"] .planner-chip-btn,
+:root[data-theme="light"] .qadd-3d-btn,
+:root[data-theme="light"] .pi-icon-btn,
+:root[data-theme="light"] .set-circle-btn,
+:root[data-theme="light"] .picker-chip,
+:root[data-theme="light"] .drawer-close {
+  background: rgba(241, 245, 249, 0.92);
+  color: #334155;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+:root[data-theme="light"] .chip-toggle.active {
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.45);
+}
+
+:root[data-theme="light"] .icon-toggle.active {
+  background: rgba(2, 132, 199, 0.14);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.45);
+}
+
+:root[data-theme="light"] .icon-toggle:hover,
+:root[data-theme="light"] .region-tab:hover,
+:root[data-theme="light"] .head-pill:hover,
+:root[data-theme="light"] .planner-ghost-btn:hover,
+:root[data-theme="light"] .planner-chip-btn:hover,
+:root[data-theme="light"] .pi-icon-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+:root[data-theme="light"] .region-tab.active,
+:root[data-theme="light"] .head-pill.active {
+  background: rgba(2, 132, 199, 0.14);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.5);
+}
+
+:root[data-theme="light"] .search-box input,
+:root[data-theme="light"] .planner-input,
+:root[data-theme="light"] .planner-gen-grid select,
+:root[data-theme="light"] .planner-copy-row select,
+:root[data-theme="light"] .add-plan-grid select,
+:root[data-theme="light"] .add-plan-grid input,
+:root[data-theme="light"] .pi-fields input,
+:root[data-theme="light"] .picker-filters input {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+:root[data-theme="light"] .cat-head-tag {
+  background: rgba(226, 232, 240, 0.85);
+  color: #475569;
+}
+
+:root[data-theme="light"] .panel-left,
+:root[data-theme="light"] .panel-right {
+  background: var(--panel-bg);
+  box-shadow: 0 8px 32px rgba(15, 23, 42, 0.08);
+}
+
+:root[data-theme="light"] .loading-overlay {
+  background: rgba(241, 245, 249, 0.9);
+}
+
+:root[data-theme="light"] .loading-card {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14);
+}
+
+/* Viewport HUD & Overlays in Light Mode */
+:root[data-theme="light"] .hud-pill,
+:root[data-theme="light"] .legend-card,
+:root[data-theme="light"] .pins-toggle-pill,
+:root[data-theme="light"] .orb-btn,
+:root[data-theme="light"] .camera-bar,
+:root[data-theme="light"] .transport-bar,
+:root[data-theme="light"] .hover-tooltip {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(15, 23, 42, 0.13);
+  color: #0f172a;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+:root[data-theme="light"] .hud-hint {
+  color: rgba(30, 41, 59, 0.78);
+  text-shadow: 0 1px 4px rgba(255, 255, 255, 0.92), 0 0 10px rgba(255, 255, 255, 0.85);
+}
+
+:root[data-theme="light"] .hidden-layers-pill {
+  background: rgba(243, 232, 255, 0.94);
+  border-color: rgba(147, 51, 234, 0.45);
+  color: #581c87;
+}
+:root[data-theme="light"] .hlp-reset {
+  background: rgba(147, 51, 234, 0.18);
+  color: #581c87;
+}
+
+:root[data-theme="light"] .legend-card.collapsed {
+  background: radial-gradient(circle at 30% 28%, #ffffff, #e2e8f0);
+  border-color: rgba(2, 132, 199, 0.38);
+}
+
+:root[data-theme="light"] .pins-toggle-pill {
+  color: #475569;
+}
+:root[data-theme="light"] .pins-toggle-pill.active {
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.48);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(2, 132, 199, 0.14);
+}
+:root[data-theme="light"] .pins-toggle-pill.active .ptp-dot {
+  background: #0284c7;
+  box-shadow: 0 0 8px rgba(2, 132, 199, 0.55);
+}
+
+:root[data-theme="light"] .pin-3d {
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.15);
+}
+:root[data-theme="light"] .pin-3d.origin { color: #0369a1; border-color: rgba(2, 132, 199, 0.55); }
+:root[data-theme="light"] .pin-3d.insertion { color: #b45309; border-color: rgba(217, 119, 6, 0.55); }
+:root[data-theme="light"] .pin-3d.resist { color: #0369a1; background: rgba(240, 249, 255, 0.96); border-color: rgba(2, 132, 199, 0.6); }
+:root[data-theme="light"] .pin-3d.eccentric { color: #6b21a8; background: rgba(250, 245, 255, 0.96); border-color: rgba(147, 51, 234, 0.55); }
+
+:root[data-theme="light"] .ht-name { color: #0f172a; }
+:root[data-theme="light"] .cam-btn { color: #334155; }
+:root[data-theme="light"] .cam-btn:hover { background: #e2e8f0; color: #0f172a; }
+:root[data-theme="light"] .cam-btn.tool-btn.active {
+  background: rgba(2, 132, 199, 0.15);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.45);
+}
+:root[data-theme="light"] .speed-btn,
+:root[data-theme="light"] .phase-badge {
+  background: rgba(241, 245, 249, 0.96);
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+:root[data-theme="light"] .lg-swatch.concentric { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+:root[data-theme="light"] .lg-swatch.occluded { border-top-color: rgba(2, 132, 199, 0.78); }
+
+:root[data-theme="light"] .rest-timer-bar {
+  background: rgba(236, 253, 245, 0.96);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #064e3b;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+:root[data-theme="light"] .rt-time { color: #047857; }
+:root[data-theme="light"] .rt-adj { background: rgba(16, 185, 129, 0.14); color: #047857; border-color: rgba(16, 185, 129, 0.45); }
+:root[data-theme="light"] .rt-btn { background: #10b981; color: #ffffff; border-color: #059669; }
+
+/* Inspector Cards & Planner in Light Mode */
+:root[data-theme="light"] .oi-card,
+:root[data-theme="light"] .body-copy,
+:root[data-theme="light"] .recruit-row,
+:root[data-theme="light"] .chart-box,
+:root[data-theme="light"] .cue-list,
+:root[data-theme="light"] .demo-card,
+:root[data-theme="light"] .fg-cell,
+:root[data-theme="light"] .error-fix-card,
+:root[data-theme="light"] .planner-item-card,
+:root[data-theme="light"] .planner-manage-drawer,
+:root[data-theme="light"] .vol-row,
+:root[data-theme="light"] .pwa-step,
+:root[data-theme="light"] .picker-item {
+  background: rgba(248, 250, 252, 0.95);
+  border-color: rgba(15, 23, 42, 0.1);
+  color: #1e293b;
+}
+
+:root[data-theme="light"] .fg-val,
+:root[data-theme="light"] .pi-name,
+:root[data-theme="light"] .pwa-modal-brand h3,
+:root[data-theme="light"] .pwa-step strong,
+:root[data-theme="light"] .pwa-step p {
+  color: #0f172a;
+}
+
+:root[data-theme="light"] .ef-wrong { color: #b91c1c; }
+:root[data-theme="light"] .ef-fix { color: #047857; }
+:root[data-theme="light"] .fg-label { color: #0369a1; }
+
+:root[data-theme="light"] .hide-surface-btn {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+:root[data-theme="light"] .hide-surface-btn.active,
+:root[data-theme="light"] .peel-chip.hidden-layer {
+  background: rgba(147, 51, 234, 0.14);
+  color: #6b21a8;
+  border-color: rgba(147, 51, 234, 0.45);
+}
+
+:root[data-theme="light"] .demo-phase-tag,
+:root[data-theme="light"] .demo-reset-btn {
+  background: #e2e8f0;
+  color: #334155;
+}
+:root[data-theme="light"] .demo-btn {
+  background: rgba(2, 132, 199, 0.14);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.45);
+}
+
+:root[data-theme="light"] .add-to-plan-btn,
+:root[data-theme="light"] .qadd-btn,
+:root[data-theme="light"] .pi-check-next-btn,
+:root[data-theme="light"] .planner-chip-btn.accent {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.5);
+}
+:root[data-theme="light"] .qadd-header,
+:root[data-theme="light"] .plan-nav-strip {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #047857;
+}
+:root[data-theme="light"] .plan-nav-btn {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+:root[data-theme="light"] .planner-week-strip .pws-day {
+  background: #ffffff;
+  color: #475569;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+:root[data-theme="light"] .planner-week-strip .pws-day.active {
+  background: rgba(16, 185, 129, 0.14);
+  color: #064e3b;
+  border-color: #10b981;
+}
+:root[data-theme="light"] .planner-subtabs {
+  background: rgba(226, 232, 240, 0.72);
+}
+:root[data-theme="light"] .planner-subtab.active {
+  background: #ffffff;
+  color: #065f46;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+:root[data-theme="light"] .planner-ghost-btn.active,
+:root[data-theme="light"] .picker-chip.active,
+:root[data-theme="light"] .set-circle-btn.done {
+  background: rgba(16, 185, 129, 0.18);
+  color: #065f46;
+  border-color: #10b981;
+}
+:root[data-theme="light"] .pi-stepper {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.16);
+}
+:root[data-theme="light"] .pi-mtag,
+:root[data-theme="light"] .pi-3d-btn,
+:root[data-theme="light"] .gap-add-btn {
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.35);
+}
+:root[data-theme="light"] .pi-mtag.assist {
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+}
+:root[data-theme="light"] .qadd-count,
+:root[data-theme="light"] .vol-badge.optimal,
+:root[data-theme="light"] .psb-top strong {
+  color: #047857;
+}
+:root[data-theme="light"] .vol-badge.none { background: rgba(100, 116, 139, 0.16); color: #475569; }
+:root[data-theme="light"] .vol-badge.low { background: rgba(2, 132, 199, 0.16); color: #0369a1; }
+:root[data-theme="light"] .vol-badge.optimal { background: rgba(16, 185, 129, 0.18); color: #047857; }
+:root[data-theme="light"] .vol-badge.high { background: rgba(217, 119, 6, 0.18); color: #b45309; }
+:root[data-theme="light"] .vol-badge.excess { background: rgba(220, 38, 38, 0.16); color: #b91c1c; }
+
+:root[data-theme="light"] .cat-card {
+  background: rgba(248, 250, 252, 0.96);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+:root[data-theme="light"] .cat-card:hover {
+  background: rgba(232, 241, 252, 0.98);
+  border-color: rgba(2, 132, 199, 0.35);
+}
+:root[data-theme="light"] .cat-card.active {
+  background: rgba(254, 243, 199, 0.72);
+  border-color: rgba(217, 119, 6, 0.55);
+}
+:root[data-theme="light"] .cat-badge {
+  background: rgba(226, 232, 240, 0.85);
+  color: #475569;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+:root[data-theme="light"] .cat-badge.small {
+  background: rgba(147, 51, 234, 0.14);
+  color: #6b21a8;
+  border-color: rgba(147, 51, 234, 0.35);
+}
+:root[data-theme="light"] .region-tab.small-tab {
+  color: #6b21a8;
+  border-color: rgba(147, 51, 234, 0.32);
+  background: rgba(243, 232, 255, 0.75);
+}
+:root[data-theme="light"] .region-tab.small-tab.active {
+  background: rgba(147, 51, 234, 0.2);
+  color: #581c87;
+  border-color: rgba(147, 51, 234, 0.55);
+}
+:root[data-theme="light"] .action-tag {
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.32);
+}
+:root[data-theme="light"] .cue-box {
+  background: rgba(254, 243, 199, 0.72);
+  border-color: rgba(217, 119, 6, 0.38);
+  color: #78350f;
+}
+:root[data-theme="light"] .mistake-box {
+  background: rgba(254, 226, 226, 0.72);
+  border-color: rgba(220, 38, 38, 0.35);
+  color: #7f1d1d;
+}
+:root[data-theme="light"] .mobile-drawer-bar {
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border-bottom-color: rgba(15, 23, 42, 0.1);
+}
+:root[data-theme="light"] .insp-tag {
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.32);
+}
+:root[data-theme="light"] .planner-card {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+:root[data-theme="light"] .planner-chip-btn.accent:hover {
+  background: rgba(16, 185, 129, 0.24);
+  color: #064e3b;
+}
+:root[data-theme="light"] .pwa-modal-card {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+}
+:root[data-theme="light"] .pwa-toast {
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  border-color: rgba(2, 132, 199, 0.35);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+}
+:root[data-theme="light"] .pwa-toast-btn {
+  background: #0284c7;
+  color: #ffffff;
+}
+:root[data-theme="light"] .picker-item:hover {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: #10b981;
+}

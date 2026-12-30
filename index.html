@@ -76,6 +76,7 @@
           <button type="button" class="chip-toggle install-btn" id="installAppBtn" hidden title="安装为手机/桌面独立 App">安装App</button>
         </div>
       </div>
+      <button type="button" class="icon-toggle theme-toggle-btn" id="themeToggleBtn" title="切换日间/夜间配色风格" aria-label="切换日间/夜间配色风格">☀</button>
       <button class="icon-toggle active" id="toggleRightBtn" title="收起/展开右侧详解面板">▤</button>
     </header>
 
@@ -176,6 +177,8 @@
             <span class="rt-dot"></span>
             <span class="rt-label" id="restTimerLabel">组间休息</span>
             <span class="rt-time" id="restTimerValue">01:30</span>
+            <button type="button" class="rt-adj" id="restTimerMinusBtn" title="减少15秒">-15s</button>
+            <button type="button" class="rt-adj" id="restTimerPlusBtn" title="增加15秒">+15s</button>
             <button type="button" class="rt-btn" id="restTimerSkipBtn">跳过</button>
           </div>
           <div class="transport-bar" id="transportBar" hidden>
@@ -285,6 +288,29 @@
           </div>
         </div>
         <div class="picker-list" id="pickerExerciseList"></div>
+        <div class="picker-footer">
+          <span id="pickerAddedCount">点击动作即可连续加入，可多选</span>
+          <button type="button" class="planner-primary-btn picker-done-btn" id="pickerDoneBtn">完成</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Plan Generator Template Modal -->
+    <div class="pwa-modal" id="planGeneratorModal" role="dialog" aria-modal="true" aria-labelledby="planGenTitle" hidden>
+      <div class="pwa-modal-card">
+        <div class="pwa-modal-head">
+          <div>
+            <h3 id="planGenTitle">智能生成周训练模板</h3>
+            <p class="picker-sub">依据 RP / NSCA 容量与分化原则一键编排</p>
+          </div>
+          <button type="button" class="drawer-close" id="planGenClose" aria-label="关闭">✕</button>
+        </div>
+        <div class="planner-gen-grid">
+          <label>训练目标<select id="genGoalSelect"></select></label>
+          <label>训练频率<select id="genDaysSelect"></select></label>
+          <label style="grid-column:1 / -1">可用器械<select id="genEquipSelect"></select></label>
+        </div>
+        <button type="button" class="planner-primary-btn" id="generatePlanBtn">✨ 生成并应用周计划</button>
       </div>
     </div>
 

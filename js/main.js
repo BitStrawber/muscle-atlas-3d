@@ -71,13 +71,17 @@ const state = {
   // Weekly Planner state
   plannerState: null,
   activeDayIndex: 0,
+  plannerTab: 'workout',          // 'workout' | 'volume'
+  plannerManageOpen: false,
   plannerHeatmapScope: 'week',    // 'week' | 'day'
   plannerSelectedBucketId: null,
   planNavContext: null,           // { dayIndex, itemIdx } | null
   pickerRegion: 'all',
   pickerQuery: '',
+  pickerAddedThisSession: 0,
 
-  // Built-in Rest Countdown Timer
+  // Theme & Built-in Rest Countdown Timer
+  theme: 'dark',                  // 'dark' | 'light'
   restTimer: { remaining: 0, total: 0, intervalId: null, label: '' },
 
   // Ergonomics state (User-requested default: 1-finger/left-drag PAN, 2-finger/right-drag ROTATE!)
@@ -103,6 +107,8 @@ let gymProps = null;
 let meshMuscles, meshBones, meshConnective, meshShell;
 let pullupBarProp = null;
 let floorGroup = null;
+let studioLights = null;
+let studioFloor = null;
 let meta = null;
 let paletteEngine = null;
 let forceEngine = null;
@@ -161,6 +167,8 @@ function cacheDom() {
   dom.restTimerBar = document.getElementById('restTimerBar');
   dom.restTimerLabel = document.getElementById('restTimerLabel');
   dom.restTimerValue = document.getElementById('restTimerValue');
+  dom.restTimerMinusBtn = document.getElementById('restTimerMinusBtn');
+  dom.restTimerPlusBtn = document.getElementById('restTimerPlusBtn');
   dom.restTimerSkipBtn = document.getElementById('restTimerSkipBtn');
   dom.exercisePickerModal = document.getElementById('exercisePickerModal');
   dom.pickerModalClose = document.getElementById('pickerModalClose');
@@ -168,6 +176,15 @@ function cacheDom() {
   dom.pickerSearchInput = document.getElementById('pickerSearchInput');
   dom.pickerFilterChips = document.getElementById('pickerFilterChips');
   dom.pickerExerciseList = document.getElementById('pickerExerciseList');
+  dom.pickerAddedCount = document.getElementById('pickerAddedCount');
+  dom.pickerDoneBtn = document.getElementById('pickerDoneBtn');
+  dom.planGeneratorModal = document.getElementById('planGeneratorModal');
+  dom.planGenClose = document.getElementById('planGenClose');
+  dom.genGoalSelect = document.getElementById('genGoalSelect');
+  dom.genDaysSelect = document.getElementById('genDaysSelect');
+  dom.genEquipSelect = document.getElementById('genEquipSelect');
+  dom.generatePlanBtn = document.getElementById('generatePlanBtn');
+  dom.themeToggleBtn = document.getElementById('themeToggleBtn');
   dom.addToPlanModal = document.getElementById('addToPlanModal');
   dom.addPlanClose = document.getElementById('addPlanClose');
   dom.addPlanExerciseName = document.getElementById('addPlanExerciseName');
@@ -459,7 +476,8 @@ function initThreeStudio() {
   setDragTool(state.dragTool);
 
   // Three-Point Studio Medical Lighting
-  scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.56));
+  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.56);
+  scene.add(hemiLight);
 
   const keyLight = new THREE.DirectionalLight(0xfff5e8, 1.82);
   keyLight.position.set(2.4, 3.8, 2.8);
@@ -484,6 +502,8 @@ function initThreeStudio() {
   fillLight.position.set(-1.5, 0.7, 2.2);
   scene.add(fillLight);
 
+  studioLights = { hemi: hemiLight, key: keyLight, rim: rimLight, fill: fillLight };
+
   // Architectural Studio Floor
   floorGroup = new THREE.Group();
   const shadowGeo = new THREE.CircleGeometry(2.8, 64);
@@ -502,6 +522,7 @@ function initThreeStudio() {
   disc.receiveShadow = true;
   floorGroup.add(disc);
 
+  const rings = [];
   for (const r of [0.55, 1.1, 1.65]) {
     const ringGeo = new THREE.RingGeometry(r - 0.004, r + 0.004, 72);
     ringGeo.rotateX(-Math.PI / 2);
@@ -511,6 +532,7 @@ function initThreeStudio() {
     );
     ring.position.y = 0.002;
     floorGroup.add(ring);
+    rings.push(ring);
   }
 
   const gridHelper = new THREE.PolarGridHelper(1.65, 12, 3, 64, 0x1e3a5f, 0x17253d);
@@ -520,6 +542,9 @@ function initThreeStudio() {
   floorGroup.add(gridHelper);
   scene.add(floorGroup);
 
+  studioFloor = { shadowFloor, disc, rings, grid: gridHelper };
+  applyThemeToScene();
+
   // GPU 1x1 Picking RenderTarget
   pickRT = new THREE.WebGLRenderTarget(1, 1, {
     minFilter: THREE.NearestFilter,
@@ -528,6 +553,55 @@ function initThreeStudio() {
   });
 
   window.addEventListener('resize', handleResize);
+}
+
+const THEME_STORAGE_KEY = 'muscle_atlas_theme';
+
+function applyThemeToScene() {
+  const isLight = state.theme === 'light';
+  if (scene) {
+    scene.environmentIntensity = isLight ? 0.78 : 0.65;
+  }
+  if (studioLights) {
+    studioLights.hemi.color.setHex(isLight ? 0xffffff : 0xdbeafe);
+    studioLights.hemi.groundColor.setHex(isLight ? 0xcbd5e1 : 0x1e293b);
+    studioLights.hemi.intensity = isLight ? 0.85 : 0.56;
+    studioLights.key.intensity = isLight ? 1.55 : 1.82;
+    studioLights.rim.color.setHex(isLight ? 0x93c5fd : 0x60a5fa);
+    studioLights.rim.intensity = isLight ? 0.78 : 1.10;
+    studioLights.fill.intensity = isLight ? 0.55 : 0.40;
+  }
+  if (studioFloor) {
+    studioFloor.shadowFloor.material.opacity = isLight ? 0.20 : 0.45;
+    studioFloor.disc.material.color.setHex(isLight ? 0xe6edf5 : 0x0b1220);
+    studioFloor.disc.material.opacity = isLight ? 0.88 : 0.78;
+    studioFloor.disc.material.roughness = isLight ? 0.92 : 0.85;
+    studioFloor.rings.forEach((ring, idx) => {
+      ring.material.color.setHex(isLight ? 0x0284c7 : 0x38bdf8);
+      ring.material.opacity = isLight ? (idx === 0 ? 0.22 : 0.10) : (idx === 0 ? 0.28 : 0.14);
+    });
+    studioFloor.grid.material.opacity = isLight ? 0.16 : 0.26;
+  }
+  if (forceEngine) forceEngine.setTheme(state.theme);
+  if (paletteEngine) paletteEngine.setTheme(state.theme);
+}
+
+function setTheme(theme, persist = true) {
+  state.theme = theme === 'light' ? 'light' : 'dark';
+  const isLight = state.theme === 'light';
+  document.documentElement.dataset.theme = state.theme;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', isLight ? '#eef3f9' : '#090d16');
+  if (dom.themeToggleBtn) {
+    dom.themeToggleBtn.textContent = isLight ? '🌙' : '☀';
+    dom.themeToggleBtn.setAttribute('title', isLight ? '切换为夜间配色' : '切换为日间配色');
+  }
+  applyThemeToScene();
+  if (paletteEngine) refreshPalette(0);
+  markShadowDirty();
+  if (persist) {
+    try { localStorage.setItem(THEME_STORAGE_KEY, state.theme); } catch {}
+  }
 }
 
 const LEGEND_STORAGE_KEY = 'kineatlas_legend_collapsed';
@@ -716,6 +790,7 @@ async function loadAnatomyAssets() {
   // Initialize Zero-GC Pooled Skin-Tight Force-Line Engine
   forceEngine = new ForceLineEngine(meshMuscles, meta);
   scene.add(forceEngine.group);
+  applyThemeToScene();
 
   applyViewModeMaterials();
   refreshPalette(0);
@@ -1058,7 +1133,11 @@ function setMode(newMode) {
     btn.setAttribute('aria-selected', active ? 'true' : 'false');
   });
   dom.transportBar.hidden = newMode !== 'movement';
-  if (dom.panelHeader) dom.panelHeader.style.display = newMode === 'planner' ? 'none' : '';
+  if (dom.panelHeader) dom.panelHeader.style.display = '';
+  if (dom.searchInput) {
+    dom.searchInput.placeholder =
+      newMode === 'planner' ? '搜索动作直接加入当日计划...' : '搜索肌肉、小肌群或动作...';
+  }
 
   if (newMode === 'anatomy' || newMode === 'planner') {
     if (mixer) mixer.stopAllAction();
@@ -1086,8 +1165,12 @@ function setMode(newMode) {
   refreshPalette(0);
   renderCatalog();
   renderInspector();
-  if (newMode === 'planner') setCameraGoal(20, 10, 2.55, [0, 0.88, 0.08], false);
-  else focusCurrentSelection(false);
+  if (newMode === 'planner') {
+    setCameraGoal(20, 10, 2.55, [0, 0.88, 0.08], false);
+    if (isMobileViewport()) openMobileDrawer('right');
+  } else {
+    focusCurrentSelection(false);
+  }
 }
 
 function activateExercise(exerciseId) {
@@ -1176,10 +1259,17 @@ function selectAnyStructure(struct) {
     const bucket = VOLUME_LANDMARKS.find((b) => b.bases.includes(struct.base));
     if (bucket) {
       state.plannerSelectedBucketId = state.plannerSelectedBucketId === bucket.id ? null : bucket.id;
+      state.plannerTab = 'volume';
+      const vol = getCurrentVolumeSummary();
+      const bInfo = vol?.buckets.find((x) => x.id === bucket.id);
+      if (bInfo) {
+        const sMap = { none: '未安排', low: '偏少', optimal: '黄金区', high: '高负荷', excess: '偏多' };
+        showAppNotice(`${bucket.name}：${bInfo.sets.toFixed(1)} 组（${sMap[bInfo.status] || bInfo.status}）`, 2200);
+      }
       refreshPalette(0);
       renderInspector();
-      return;
     }
+    return;
   }
   const grp = BASE_TO_GROUP[struct.base];
   if (grp) {
@@ -1205,68 +1295,77 @@ function selectAnyStructure(struct) {
   }
 }
 
-// --- Left Catalog & Right Inspector Rendering ---
+// --- Left Quick-Add Exercise Bank (Planner Mode) ---
 function renderPlannerLeft() {
   const plan = getActivePlan();
-  if (!plan) return '';
-  const planOpts = state.plannerState.plans
-    .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === plan.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`)
-    .join('');
-  const goalOpts = GOAL_OPTIONS.map((g) => `<option value="${g.id}" ${plan.goal === g.id ? 'selected' : ''}>${g.label}</option>`).join('');
-  const equipOpts = EQUIPMENT_OPTIONS.map((eq) => `<option value="${eq.id}" ${plan.equipment === eq.id ? 'selected' : ''}>${eq.label}</option>`).join('');
-  const dayOpts = [2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${(plan.daysPerWeek || 4) === n ? 'selected' : ''}>每周 ${n} 练</option>`).join('');
+  const day = plan?.days[state.activeDayIndex];
+  const dayLabel = day ? `${DAY_LABELS[state.activeDayIndex]}（${escapeHtml(day.title)}）` : DAY_LABELS[state.activeDayIndex];
+  const countInDay = {};
+  if (day) {
+    for (const it of day.items) countInDay[it.exerciseId] = (countInDay[it.exerciseId] || 0) + 1;
+  }
 
-  const dayCards = plan.days
-    .map((d, idx) => {
-      const active = idx === state.activeDayIndex ? 'active' : '';
-      const totalSets = d.items.reduce((s, it) => s + (Number(it.sets) || 0), 0);
-      const doneSets = d.items.reduce((s, it) => s + (it.completedSets ? it.completedSets.length : 0), 0);
-      const sub = d.isRest || !d.items.length ? '主动恢复 / 休息日' : `${d.items.length} 个动作 · ${totalSets} 组`;
-      const prog = d.isRest || !totalSets ? '' : `<span class="pdc-progress">${doneSets}/${totalSets}</span>`;
-      return `
-        <div class="planner-day-card ${active}" data-plan-day="${idx}">
-          <div class="pdc-main">
-            <div class="pdc-top"><span class="pdc-day">${DAY_LABELS[idx]}</span><span>${escapeHtml(d.title)}</span></div>
-            <div class="pdc-sub">${sub}</div>
-          </div>
-          ${prog}
-        </div>`;
-    })
-    .join('');
+  const q = state.searchQuery.trim().toLowerCase();
+  const reg = state.regionFilter;
+  const filtered = RIGGED_EXERCISES.filter((ex) => {
+    if (reg === 'small') {
+      const g = FITNESS_MUSCLE_MAP[ex.primaryMuscleGroup];
+      if (!g?.isSmall && ex.id !== 'face_pull' && ex.id !== 'lateral_raise') return false;
+    } else if (reg !== 'all' && ex.region !== reg) {
+      return false;
+    }
+    if (!q) return true;
+    return (
+      ex.name.toLowerCase().includes(q) ||
+      ex.enName.toLowerCase().includes(q) ||
+      ex.type.toLowerCase().includes(q) ||
+      ex.equipmentLabel.toLowerCase().includes(q)
+    );
+  });
+
+  const rows = filtered.length
+    ? filtered
+        .map((ex) => {
+          const prim = FITNESS_MUSCLE_MAP[ex.primaryMuscleGroup];
+          const primZh = getShortMuscleZh(ex.primaryBase);
+          const cnt = countInDay[ex.id] || 0;
+          return `
+            <div class="qadd-card ${cnt > 0 ? 'in-day' : ''}">
+              <div class="qadd-info">
+                <div class="qadd-title-row">
+                  <span class="cat-dot" style="background:${prim ? prim.accentHex : '#10b981'}"></span>
+                  <span>${escapeHtml(ex.name)}</span>
+                  ${cnt > 0 ? `<span class="qadd-count">已加 ×${cnt}</span>` : ''}
+                </div>
+                <div class="qadd-sub">${escapeHtml(primZh)} · ${escapeHtml(ex.equipmentLabel)}</div>
+              </div>
+              <div class="qadd-actions">
+                <button type="button" class="qadd-3d-btn" data-qadd-preview="${ex.id}" title="在 3D 视图预览标准动作">3D</button>
+                <button type="button" class="qadd-btn" data-qadd-ex="${ex.id}">＋ 加入</button>
+              </div>
+            </div>`;
+        })
+        .join('')
+    : '<div class="empty-msg">未找到匹配动作</div>';
 
   return `
-    <div class="planner-left-wrap">
-      <div class="planner-card">
-        <div class="planner-card-title"><span>我的周计划</span><span style="color:#6ee7b7">${state.plannerState.plans.length} 套</span></div>
-        <select class="planner-input" id="planSelect">${planOpts}</select>
-        <div class="planner-btn-row">
-          <button type="button" class="planner-ghost-btn" id="newBlankPlanBtn">＋ 空白</button>
-          <button type="button" class="planner-ghost-btn" id="exportPlanBtn">导出 JSON</button>
-          <button type="button" class="planner-ghost-btn" id="importPlanBtn">导入</button>
-        </div>
-        <input type="file" id="importPlanFile" accept=".json,application/json" hidden />
-      </div>
-
-      <div class="planner-card">
-        <div class="planner-card-title"><span>智能生成周训练模板</span><span style="color:var(--text-muted)">RP / NSCA</span></div>
-        <div class="planner-gen-grid">
-          <label>训练目标<select id="genGoalSelect">${goalOpts}</select></label>
-          <label>训练频率<select id="genDaysSelect">${dayOpts}</select></label>
-          <label style="grid-column:1 / -1">可用器械<select id="genEquipSelect">${equipOpts}</select></label>
-        </div>
-        <button type="button" class="planner-primary-btn" id="generatePlanBtn">✨ 一键生成新计划</button>
-      </div>
-
-      <div class="planner-card">
-        <div class="planner-card-title"><span>本周安排（周一至周日）</span><span style="color:var(--text-muted)">点击编辑</span></div>
-        <div class="planner-day-list">${dayCards}</div>
-      </div>
-    </div>`;
+    <div class="qadd-header">
+      <span>快速加入 → <strong>${dayLabel}</strong></span>
+      <span style="color:var(--text-muted)">${filtered.length} 项</span>
+    </div>
+    <div class="qadd-list">${rows}</div>`;
 }
 
+let _lastCatalogKey = '';
 function renderCatalog() {
+  const nextKey = state.mode;
+  const keepScroll = nextKey === _lastCatalogKey;
+  const prevScroll = keepScroll ? dom.catalogList.scrollTop : 0;
+  _lastCatalogKey = nextKey;
+
   if (state.mode === 'planner') {
     dom.catalogList.innerHTML = renderPlannerLeft();
+    if (keepScroll) dom.catalogList.scrollTop = prevScroll;
     return;
   }
 
@@ -1350,6 +1449,7 @@ function renderCatalog() {
   }
 
   dom.catalogList.innerHTML = html;
+  if (keepScroll) dom.catalogList.scrollTop = prevScroll;
 }
 
 function buildClipStrainSVG() {
@@ -1399,39 +1499,113 @@ function renderPlannerInspector() {
   const scopeLabel = state.plannerHeatmapScope === 'day' ? `${DAY_LABELS[state.activeDayIndex]}肌群` : '本周总容量';
   dom.activeContextText.textContent = `${escapeHtml(plan.name)} · ${scopeLabel}热力图`;
 
+  const planOpts = state.plannerState.plans
+    .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === plan.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`)
+    .join('');
+  const dayShort = ['一', '二', '三', '四', '五', '六', '日'];
+  const weekStrip = plan.days
+    .map((d, idx) => {
+      const total = d.items.reduce((s, it) => s + (Number(it.sets) || 0), 0);
+      const done = d.items.reduce((s, it) => s + (it.completedSets ? it.completedSets.length : 0), 0);
+      const isDone = total > 0 && done >= total;
+      const isRest = d.isRest || total === 0;
+      const metaText = isRest ? '休' : isDone ? '✓ 完' : `${total}组`;
+      return `
+        <button type="button" class="pws-day ${idx === state.activeDayIndex ? 'active' : ''} ${isDone ? 'done' : ''} ${isRest ? 'rest' : ''}" data-plan-day="${idx}" title="${DAY_LABELS[idx]} · ${escapeHtml(d.title)}">
+          <span class="pws-label">${dayShort[idx]}</span>
+          <span class="pws-meta">${metaText}</span>
+        </button>`;
+    })
+    .join('');
+
+  const copyOpts = DAY_LABELS.map((lbl, idx) =>
+    idx === state.activeDayIndex ? '' : `<option value="${idx}">${lbl}</option>`
+  ).join('');
+
+  const manageDrawer = state.plannerManageOpen
+    ? `<div class="planner-manage-drawer">
+        <div class="planner-manage-actions">
+          <button type="button" class="planner-ghost-btn" id="newBlankPlanBtn">＋ 空白</button>
+          <button type="button" class="planner-ghost-btn" id="renamePlanBtn">重命名</button>
+          <button type="button" class="planner-ghost-btn" id="resetWeekChecksBtn">清空本周打卡</button>
+          <button type="button" class="planner-ghost-btn" id="exportPlanBtn">导出</button>
+          <button type="button" class="planner-ghost-btn" id="importPlanBtn">导入</button>
+          <button type="button" class="planner-ghost-btn danger" id="deletePlanBtn" ${state.plannerState.plans.length <= 1 ? 'disabled style="opacity:0.4"' : ''}>删除</button>
+        </div>
+        <div class="planner-copy-row">
+          <span>复制${DAY_LABELS[state.activeDayIndex]}到</span>
+          <select id="copyDayTargetSelect">${copyOpts}</select>
+          <button type="button" class="planner-ghost-btn" id="copyDayConfirmBtn" style="flex:0 0 auto">执行复制</button>
+        </div>
+        <input type="file" id="importPlanFile" accept=".json,application/json" hidden />
+      </div>`
+    : '';
+
+  const dayTotalSets = day.items.reduce((s, it) => s + Math.max(1, Number(it.sets) || 3), 0);
+  const dayDoneSets = day.items.reduce((s, it) => s + (Array.isArray(it.completedSets) ? it.completedSets.length : 0), 0);
+  const estMin = dayTotalSets > 0
+    ? Math.round(day.items.reduce((s, it) => s + (Math.max(1, Number(it.sets) || 3) * ((Number(it.restSec) || 90) + 45)), 0) / 60)
+    : 0;
+  const pctDay = dayTotalSets > 0 ? Math.min(100, Math.round((dayDoneSets / dayTotalSets) * 100)) : 0;
+
   const statusText = { none: '未练', low: '偏少', optimal: '黄金区', high: '高负荷', excess: '偏多' };
 
   const itemsHtml = day.isRest
-    ? `<div class="empty-msg">今天是休息日，肌肉在恢复中生长。<br/>点击上方「切换为训练日」即可自由编排动作。</div>`
+    ? `<div class="empty-msg">今天是休息日，肌肉在恢复中生长。<br/>点击上方「设为训练日」即可自由编排动作。</div>`
     : day.items.length === 0
-    ? `<div class="empty-msg">暂未添加动作，点击「＋ 添加动作」从 33 个标准 3D 动作中选择。</div>`
+    ? `<div class="empty-msg">暂未添加动作。<br/>可从左侧动作库点击 <b>「＋ 加入」</b>，或点击上方 <b>「＋ 批量添加」</b>。</div>`
     : day.items
         .map((it, idx) => {
           const ex = RIGGED_EXERCISE_MAP[it.exerciseId];
           const exName = ex ? ex.name : it.exerciseId;
           const setsCount = Math.max(1, Number(it.sets) || 3);
           const doneArr = Array.isArray(it.completedSets) ? it.completedSets : [];
-          const checks = Array.from({ length: setsCount }, (_, si) => {
+          const allDone = doneArr.length >= setsCount;
+          const weightDisplay = Number(it.weightKg) > 0 ? String(it.weightKg) : '';
+
+          const assistNames = ex?.recruitment?.assists
+            ? Object.keys(ex.recruitment.assists).slice(0, 2).map((b) => getShortMuscleZh(b))
+            : [];
+          const muscleTags = ex
+            ? `<div class="pi-muscle-tags">
+                <span class="pi-mtag">主：${escapeHtml(getShortMuscleZh(ex.primaryBase))}</span>
+                ${assistNames.map((n) => `<span class="pi-mtag assist">协：${escapeHtml(n)}</span>`).join('')}
+              </div>`
+            : '';
+
+          const circles = Array.from({ length: setsCount }, (_, si) => {
             const isDone = doneArr.includes(si);
-            return `<button type="button" class="set-check-btn ${isDone ? 'done' : ''}" data-toggle-set="${it.uid}:${si}">${isDone ? '✓' : ''} 第${si + 1}组</button>`;
+            return `<button type="button" class="set-circle-btn ${isDone ? 'done' : ''}" data-toggle-set="${it.uid}:${si}" title="第 ${si + 1} 组">${isDone ? '✓' : si + 1}</button>`;
           }).join('');
+
           return `
             <div class="planner-item-card" data-uid="${it.uid}">
               <div class="pi-head">
-                <button type="button" class="pi-name" data-open-ex="${it.exerciseId}" data-plan-idx="${idx}" title="点击查看 3D 力线与标准动作">▶ ${exName}</button>
+                <button type="button" class="pi-name" data-open-ex="${it.exerciseId}" data-plan-idx="${idx}" title="查看 3D 力线与规范">${escapeHtml(exName)}</button>
                 <div class="pi-actions">
+                  <button type="button" class="pi-3d-btn" data-open-ex="${it.exerciseId}" data-plan-idx="${idx}">3D示范</button>
                   <button type="button" class="pi-icon-btn" data-move-item="${it.uid}:-1" title="上移">↑</button>
                   <button type="button" class="pi-icon-btn" data-move-item="${it.uid}:1" title="下移">↓</button>
                   <button type="button" class="pi-icon-btn del" data-del-item="${it.uid}" title="删除">✕</button>
                 </div>
               </div>
+              ${muscleTags}
               <div class="pi-fields">
-                <label>组数<input type="number" min="1" max="12" step="1" value="${setsCount}" data-edit-field="${escapeHtml(it.uid)}:sets" /></label>
+                <label>组数
+                  <div class="pi-stepper">
+                    <button type="button" class="pi-step-btn" data-step-sets="${it.uid}:-1" aria-label="减一组">−</button>
+                    <span class="pi-step-val">${setsCount}</span>
+                    <button type="button" class="pi-step-btn" data-step-sets="${it.uid}:1" aria-label="加一组">+</button>
+                  </div>
+                </label>
                 <label>次数<input type="text" value="${escapeHtml(it.reps || '8-12')}" data-edit-field="${escapeHtml(it.uid)}:reps" /></label>
-                <label>重量kg<input type="text" value="${escapeHtml(it.weightKg ?? '')}" placeholder="自重" data-edit-field="${escapeHtml(it.uid)}:weightKg" /></label>
+                <label>重量kg<input type="text" value="${escapeHtml(weightDisplay)}" placeholder="自重" data-edit-field="${escapeHtml(it.uid)}:weightKg" /></label>
                 <label>休息s<input type="number" min="15" max="300" step="15" value="${Number(it.restSec) || 90}" data-edit-field="${escapeHtml(it.uid)}:restSec" /></label>
               </div>
-              <div class="pi-sets-row">${checks}</div>
+              <div class="pi-sets-bar">
+                <div class="pi-circles">${circles}</div>
+                <button type="button" class="pi-check-next-btn" data-check-next="${it.uid}" ${allDone ? 'disabled' : ''}>${allDone ? '✓ 已完成' : '✓ 打卡'}</button>
+              </div>
             </div>`;
         })
         .join('');
@@ -1445,14 +1619,14 @@ function renderPlannerInspector() {
             b.status === 'low' || b.status === 'none'
               ? `<div class="gap-chip-row">${(b.suggestedExercises || []).slice(0, 3).map((eid) => {
                   const ex = RIGGED_EXERCISE_MAP[eid];
-                  return ex ? `<button type="button" class="gap-add-btn" data-quick-add="${eid}">＋ ${ex.name}</button>` : '';
+                  return ex ? `<button type="button" class="gap-add-btn" data-quick-add="${eid}">＋ ${escapeHtml(ex.name)}</button>` : '';
                 }).join('')}</div>`
               : '';
           const targetStr = state.plannerHeatmapScope === 'day' ? `${b.sets.toFixed(1)} 组` : `${b.sets.toFixed(1)} / ${b.mev}–${b.mav} 组`;
           return `
             <div class="vol-row" data-bucket-id="${b.id}" ${active}>
               <div class="vol-top">
-                <span><strong>${b.name}</strong> <span style="color:var(--text-muted)">${targetStr}</span></span>
+                <span><strong>${escapeHtml(b.name)}</strong> <span style="color:var(--text-muted)">${targetStr}</span></span>
                 <span class="vol-badge ${b.status}">${statusText[b.status] || b.status}</span>
               </div>
               <div class="vol-track"><div class="vol-fill ${b.status}" style="width:${pct}%"></div></div>
@@ -1462,41 +1636,66 @@ function renderPlannerInspector() {
         .join('')
     : '';
 
-  return `
-    <div class="planner-right-wrap">
-      <div class="planner-card">
-        <div class="planner-card-title">
-          <span>${DAY_LABELS[state.activeDayIndex]}训练编辑</span>
-          <span style="color:#6ee7b7">${vol ? `已完成 ${vol.totalCompletedSets}/${vol.totalSets} 组` : ''}</span>
-        </div>
-        <div style="display:flex;gap:6px">
-          <input type="text" class="planner-input" id="planDayTitleInput" value="${escapeHtml(day.title)}" placeholder="如：上肢推 / 背部厚度" />
-          <button type="button" class="planner-ghost-btn" id="toggleRestDayBtn" style="flex:0 0 auto">${day.isRest ? '设为训练日' : '设为休息日'}</button>
-        </div>
-        <div class="planner-btn-row">
-          <button type="button" class="planner-primary-btn" id="openPickerBtn" ${day.isRest ? 'disabled style="opacity:0.45"' : ''}>＋ 添加动作</button>
-        </div>
+  const tabBody = state.plannerTab === 'volume'
+    ? `<div class="planner-card">
         <div class="planner-btn-row">
           <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'week' ? 'active' : ''}" data-hm-scope="week">3D 本周总容量</button>
           <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'day' ? 'active' : ''}" data-hm-scope="day">3D 今日肌群</button>
         </div>
-      </div>
-
-      ${itemsHtml}
-
-      <div class="planner-card">
         <div class="planner-card-title">
           <span>${state.plannerHeatmapScope === 'day' ? '今日肌群有效组数' : '周容量平衡（RP MEV–MAV–MRV）'}</span>
-          <span style="color:var(--text-muted)">点击高亮 3D</span>
+          <span style="color:var(--text-muted)">点 3D 联动</span>
         </div>
         <div style="display:flex;flex-direction:column;gap:5px">${volRows}</div>
+      </div>`
+    : `<div class="planner-card">
+        <div style="display:flex;gap:6px">
+          <input type="text" class="planner-input" id="planDayTitleInput" value="${escapeHtml(day.title)}" placeholder="如：上肢推 / 背部厚度" />
+          <button type="button" class="planner-ghost-btn" id="toggleRestDayBtn" style="flex:0 0 auto">${day.isRest ? '设为训练日' : '设为休息日'}</button>
+        </div>
+        <button type="button" class="planner-primary-btn" id="openPickerBtn" ${day.isRest ? 'disabled style="opacity:0.45"' : ''}>＋ 批量添加动作</button>
+        ${dayTotalSets > 0 ? `<div class="planner-summary-bar">
+          <div class="psb-top">
+            <span>预计用时 <strong>~${estMin} 分钟</strong> · 共 ${dayTotalSets} 组</span>
+            <span>已完成 <strong>${dayDoneSets}/${dayTotalSets}</strong></span>
+          </div>
+          <div class="psb-track"><div class="psb-fill" style="width:${pctDay}%"></div></div>
+        </div>` : ''}
       </div>
+      ${itemsHtml}`;
+
+  return `
+    <div class="planner-right-wrap">
+      <div class="planner-card">
+        <div class="planner-top-row">
+          <select class="planner-input" id="planSelect">${planOpts}</select>
+          <button type="button" class="planner-chip-btn accent" id="openGenModalBtn" title="智能生成周训练模板">✨ 模板</button>
+          <button type="button" class="planner-chip-btn" id="togglePlanManageBtn">${state.plannerManageOpen ? '收起 ▴' : '管理 ▾'}</button>
+          <button type="button" class="planner-chip-btn mobile-only" id="viewHeatmapMobileBtn">3D 热图</button>
+        </div>
+        ${manageDrawer}
+        <div class="planner-week-strip">${weekStrip}</div>
+        <div class="planner-subtabs">
+          <button type="button" class="planner-subtab ${state.plannerTab === 'workout' ? 'active' : ''}" data-planner-tab="workout">📋 当日训练 (${day.items.length})</button>
+          <button type="button" class="planner-subtab ${state.plannerTab === 'volume' ? 'active' : ''}" data-planner-tab="volume">📊 容量平衡</button>
+        </div>
+      </div>
+      ${tabBody}
     </div>`;
 }
 
+let _lastInspectorKey = '';
 function renderInspector() {
+  const nextKey = state.mode === 'planner'
+    ? `planner:${state.activeDayIndex}:${state.plannerTab}`
+    : `${state.mode}:${state.selectedGroupId}:${state.selectedExerciseId}`;
+  const keepScroll = nextKey === _lastInspectorKey;
+  const prevScroll = keepScroll ? dom.inspectorContent.scrollTop : 0;
+  _lastInspectorKey = nextKey;
+
   if (state.mode === 'planner') {
     dom.inspectorContent.innerHTML = renderPlannerInspector();
+    if (keepScroll) dom.inspectorContent.scrollTop = prevScroll;
     return;
   }
 
@@ -2023,6 +2222,16 @@ function bindEvents() {
       poseDirty = true;
     });
   }
+  if (dom.themeToggleBtn) {
+    dom.themeToggleBtn.addEventListener('click', () => setTheme(state.theme === 'light' ? 'dark' : 'light', true));
+  }
+  const adjustRestTimer = (deltaSec) => {
+    if (!state.restTimer.intervalId) return;
+    state.restTimer.remaining = Math.max(5, Math.min(600, state.restTimer.remaining + deltaSec));
+    if (dom.restTimerValue) dom.restTimerValue.textContent = formatTimer(state.restTimer.remaining);
+  };
+  if (dom.restTimerMinusBtn) dom.restTimerMinusBtn.addEventListener('click', () => adjustRestTimer(-15));
+  if (dom.restTimerPlusBtn) dom.restTimerPlusBtn.addEventListener('click', () => adjustRestTimer(15));
   if (dom.restTimerSkipBtn) {
     dom.restTimerSkipBtn.addEventListener('click', stopRestTimer);
   }
@@ -2040,58 +2249,31 @@ function bindEvents() {
     renderCatalog();
   });
 
-  // Left panel catalog + Planner left actions
+  // Left panel catalog + Planner quick-add exercise bank
   dom.catalogList.addEventListener('click', (e) => {
-    const dayCard = e.target.closest('[data-plan-day]');
-    if (dayCard) {
-      state.activeDayIndex = Number(dayCard.dataset.planDay);
-      state.plannerSelectedBucketId = null;
-      refreshPalette(0);
-      renderCatalog();
-      renderInspector();
+    const qaddBtn = e.target.closest('[data-qadd-ex]');
+    if (qaddBtn) {
+      const eid = qaddBtn.dataset.qaddEx;
+      const day = getActivePlan()?.days[state.activeDayIndex];
+      if (day) {
+        day.isRest = false;
+        if (day.title === '休息日') day.title = '自定义训练日';
+        const fg = EXERCISE_FORM_GUIDES[eid];
+        day.items.push(makeWorkoutItem(eid, fg ? { restSec: fg.restSec } : {}));
+        persistPlanner();
+        refreshPalette(0);
+        renderCatalog();
+        renderInspector();
+        const ex = RIGGED_EXERCISE_MAP[eid];
+        showAppNotice(`✓ 已将「${ex ? ex.name : eid}」加入${DAY_LABELS[state.activeDayIndex]}`, 2000);
+      }
+      return;
+    }
+    const qprevBtn = e.target.closest('[data-qadd-preview]');
+    if (qprevBtn) {
+      state.planNavContext = null;
+      activateExercise(qprevBtn.dataset.qaddPreview);
       if (isMobileViewport()) closeMobileDrawers();
-      return;
-    }
-    if (e.target.closest('#generatePlanBtn')) {
-      const goal = document.getElementById('genGoalSelect')?.value || 'hypertrophy';
-      const daysPerWeek = Number(document.getElementById('genDaysSelect')?.value) || 4;
-      const equipment = document.getElementById('genEquipSelect')?.value || 'gym';
-      const newPlan = generatePlan({ goal, daysPerWeek, equipment });
-      state.plannerState.plans.unshift(newPlan);
-      state.plannerState.activePlanId = newPlan.id;
-      state.activeDayIndex = newPlan.days.findIndex((d) => !d.isRest);
-      if (state.activeDayIndex < 0) state.activeDayIndex = 0;
-      persistPlanner();
-      refreshPalette(0);
-      renderCatalog();
-      renderInspector();
-      return;
-    }
-    if (e.target.closest('#newBlankPlanBtn')) {
-      const bp = createBlankPlan(`自定义计划 ${state.plannerState.plans.length + 1}`);
-      state.plannerState.plans.unshift(bp);
-      state.plannerState.activePlanId = bp.id;
-      state.activeDayIndex = 0;
-      persistPlanner();
-      refreshPalette(0);
-      renderCatalog();
-      renderInspector();
-      return;
-    }
-    if (e.target.closest('#exportPlanBtn')) {
-      const plan = getActivePlan();
-      if (!plan) return;
-      const blob = new Blob([exportPlanJSON(plan)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${plan.name.replace(/\s+/g, '_')}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      return;
-    }
-    if (e.target.closest('#importPlanBtn')) {
-      document.getElementById('importPlanFile')?.click();
       return;
     }
     const card = e.target.closest('.cat-card');
@@ -2104,41 +2286,53 @@ function bindEvents() {
     if (isMobileViewport()) closeMobileDrawers();
   });
 
-  dom.catalogList.addEventListener('change', (e) => {
-    if (e.target && e.target.id === 'planSelect') {
-      state.plannerState.activePlanId = e.target.value;
-      state.activeDayIndex = 0;
+  // Plan Generator Modal
+  const openGeneratorModal = () => {
+    if (!dom.planGeneratorModal) return;
+    const plan = getActivePlan();
+    if (dom.genGoalSelect) {
+      dom.genGoalSelect.innerHTML = GOAL_OPTIONS.map((g) => `<option value="${g.id}" ${plan?.goal === g.id ? 'selected' : ''}>${g.label}</option>`).join('');
+    }
+    if (dom.genDaysSelect) {
+      dom.genDaysSelect.innerHTML = [2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${(plan?.daysPerWeek || 4) === n ? 'selected' : ''}>每周 ${n} 练</option>`).join('');
+    }
+    if (dom.genEquipSelect) {
+      dom.genEquipSelect.innerHTML = EQUIPMENT_OPTIONS.map((eq) => `<option value="${eq.id}" ${plan?.equipment === eq.id ? 'selected' : ''}>${eq.label}</option>`).join('');
+    }
+    dom.planGeneratorModal.hidden = false;
+  };
+  if (dom.planGenClose) dom.planGenClose.addEventListener('click', () => { dom.planGeneratorModal.hidden = true; });
+  if (dom.planGeneratorModal) {
+    dom.planGeneratorModal.addEventListener('click', (e) => {
+      if (e.target === dom.planGeneratorModal) dom.planGeneratorModal.hidden = true;
+    });
+  }
+  if (dom.generatePlanBtn) {
+    dom.generatePlanBtn.addEventListener('click', () => {
+      const goal = dom.genGoalSelect?.value || 'hypertrophy';
+      const daysPerWeek = Number(dom.genDaysSelect?.value) || 4;
+      const equipment = dom.genEquipSelect?.value || 'gym';
+      const newPlan = generatePlan({ goal, daysPerWeek, equipment });
+      state.plannerState.plans.unshift(newPlan);
+      state.plannerState.activePlanId = newPlan.id;
+      state.activeDayIndex = newPlan.days.findIndex((d) => !d.isRest);
+      if (state.activeDayIndex < 0) state.activeDayIndex = 0;
+      state.plannerTab = 'workout';
       persistPlanner();
+      if (dom.planGeneratorModal) dom.planGeneratorModal.hidden = true;
       refreshPalette(0);
       renderCatalog();
       renderInspector();
-      return;
-    }
-    if (e.target && e.target.id === 'importPlanFile') {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const imported = importPlanJSON(String(reader.result));
-          state.plannerState.plans.unshift(imported);
-          state.plannerState.activePlanId = imported.id;
-          state.activeDayIndex = 0;
-          persistPlanner();
-          refreshPalette(0);
-          renderCatalog();
-          renderInspector();
-        } catch (err) {
-          alert(`导入失败：${err.message}`);
-        }
-      };
-      reader.readAsText(file);
-    }
-  });
+      showAppNotice(`✨ 已生成「${newPlan.name}」`, 2600);
+    });
+  }
 
-  // Exercise Picker & Quick Add-to-Plan Modals
+  // Exercise Picker (Multi-Add Batch Mode!) & Quick Add-to-Plan Modals
   const renderPickerList = () => {
     if (!dom.pickerExerciseList) return;
+    const day = getActivePlan()?.days[state.activeDayIndex];
+    const inDay = {};
+    if (day) for (const it of day.items) inDay[it.exerciseId] = (inDay[it.exerciseId] || 0) + 1;
     const q = state.pickerQuery.trim().toLowerCase();
     const list = RIGGED_EXERCISES.filter((ex) => {
       if (state.pickerRegion !== 'all' && ex.region !== state.pickerRegion) return false;
@@ -2146,16 +2340,23 @@ function bindEvents() {
       return ex.name.toLowerCase().includes(q) || ex.enName.toLowerCase().includes(q) || ex.equipmentLabel.toLowerCase().includes(q);
     });
     dom.pickerExerciseList.innerHTML = list
-      .map(
-        (ex) => `<button type="button" class="picker-item" data-pick-ex="${ex.id}">
-          <div><div><strong>${ex.name}</strong></div><div class="picker-item-sub">${ex.type} · ${ex.equipmentLabel}</div></div>
-          <span class="picker-item-add">＋ 添加</span>
-        </button>`
-      )
+      .map((ex) => {
+        const cnt = inDay[ex.id] || 0;
+        return `<button type="button" class="picker-item ${cnt > 0 ? 'added' : ''}" data-pick-ex="${ex.id}">
+          <div><div><strong>${escapeHtml(ex.name)}</strong></div><div class="picker-item-sub">${escapeHtml(ex.type)} · ${escapeHtml(ex.equipmentLabel)}</div></div>
+          <span class="picker-item-add">${cnt > 0 ? `✓ 已加 (${cnt})` : '＋ 添加'}</span>
+        </button>`;
+      })
       .join('') || '<div class="empty-msg">未找到匹配动作</div>';
+    if (dom.pickerAddedCount) {
+      dom.pickerAddedCount.textContent = state.pickerAddedThisSession > 0
+        ? `本次已加入 ${state.pickerAddedThisSession} 个动作（可继续多选）`
+        : '点击动作即可连续加入，可多选';
+    }
   };
 
   if (dom.pickerModalClose) dom.pickerModalClose.addEventListener('click', () => { dom.exercisePickerModal.hidden = true; });
+  if (dom.pickerDoneBtn) dom.pickerDoneBtn.addEventListener('click', () => { dom.exercisePickerModal.hidden = true; });
   if (dom.exercisePickerModal) {
     dom.exercisePickerModal.addEventListener('click', (e) => {
       if (e.target === dom.exercisePickerModal) dom.exercisePickerModal.hidden = true;
@@ -2165,14 +2366,16 @@ function bindEvents() {
         const day = plan?.days[state.activeDayIndex];
         if (day) {
           day.isRest = false;
+          if (day.title === '休息日') day.title = '自定义训练日';
           const fg = EXERCISE_FORM_GUIDES[pick.dataset.pickEx];
           day.items.push(makeWorkoutItem(pick.dataset.pickEx, fg ? { restSec: fg.restSec } : {}));
+          state.pickerAddedThisSession += 1;
           persistPlanner();
           refreshPalette(0);
           renderCatalog();
           renderInspector();
+          renderPickerList();
         }
-        dom.exercisePickerModal.hidden = true;
       }
     });
   }
@@ -2340,9 +2543,159 @@ function bindEvents() {
     }
     if (e.target.closest('#openPickerBtn')) {
       if (dom.exercisePickerModal) {
-        dom.pickerModalSub.textContent = `添加到 ${DAY_LABELS[state.activeDayIndex]}（共 ${RIGGED_EXERCISES.length} 个标准 3D 动作）`;
+        dom.pickerModalSub.textContent = `添加到 ${DAY_LABELS[state.activeDayIndex]}（支持连续多选）`;
+        state.pickerQuery = '';
+        state.pickerAddedThisSession = 0;
+        if (dom.pickerSearchInput) dom.pickerSearchInput.value = '';
         renderPickerList();
         dom.exercisePickerModal.hidden = false;
+      }
+      return;
+    }
+    if (e.target.closest('#openGenModalBtn')) {
+      openGeneratorModal();
+      return;
+    }
+    if (e.target.closest('#togglePlanManageBtn')) {
+      state.plannerManageOpen = !state.plannerManageOpen;
+      renderInspector();
+      return;
+    }
+    if (e.target.closest('#viewHeatmapMobileBtn')) {
+      closeMobileDrawers();
+      return;
+    }
+    const dayPill = e.target.closest('[data-plan-day]');
+    if (dayPill) {
+      state.activeDayIndex = Number(dayPill.dataset.planDay) || 0;
+      state.plannerSelectedBucketId = null;
+      refreshPalette(0);
+      renderCatalog();
+      renderInspector();
+      return;
+    }
+    const pTab = e.target.closest('[data-planner-tab]');
+    if (pTab) {
+      state.plannerTab = pTab.dataset.plannerTab;
+      renderInspector();
+      return;
+    }
+    if (e.target.closest('#newBlankPlanBtn')) {
+      const bp = createBlankPlan(`自定义计划 ${state.plannerState.plans.length + 1}`);
+      state.plannerState.plans.unshift(bp);
+      state.plannerState.activePlanId = bp.id;
+      state.activeDayIndex = 0;
+      persistPlanner();
+      refreshPalette(0);
+      renderCatalog();
+      renderInspector();
+      return;
+    }
+    if (e.target.closest('#renamePlanBtn')) {
+      const plan = getActivePlan();
+      if (!plan) return;
+      const next = prompt('输入新的周计划名称：', plan.name);
+      if (next && next.trim()) {
+        plan.name = next.trim().slice(0, 60);
+        persistPlanner();
+        renderInspector();
+      }
+      return;
+    }
+    if (e.target.closest('#resetWeekChecksBtn')) {
+      const plan = getActivePlan();
+      if (!plan) return;
+      plan.days.forEach((d) => d.items.forEach((it) => { it.completedSets = []; }));
+      persistPlanner();
+      renderInspector();
+      showAppNotice('✓ 已清空本周全部打卡记录', 2200);
+      return;
+    }
+    if (e.target.closest('#deletePlanBtn')) {
+      if (state.plannerState.plans.length <= 1) return;
+      const plan = getActivePlan();
+      if (!plan || !confirm(`确定删除周计划「${plan.name}」吗？`)) return;
+      state.plannerState.plans = state.plannerState.plans.filter((p) => p.id !== plan.id);
+      state.plannerState.activePlanId = state.plannerState.plans[0].id;
+      state.activeDayIndex = 0;
+      persistPlanner();
+      refreshPalette(0);
+      renderCatalog();
+      renderInspector();
+      return;
+    }
+    if (e.target.closest('#exportPlanBtn')) {
+      const plan = getActivePlan();
+      if (!plan) return;
+      const blob = new Blob([exportPlanJSON(plan)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${plan.name.replace(/\s+/g, '_')}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return;
+    }
+    if (e.target.closest('#importPlanBtn')) {
+      document.getElementById('importPlanFile')?.click();
+      return;
+    }
+    if (e.target.closest('#copyDayConfirmBtn')) {
+      const plan = getActivePlan();
+      const targetIdx = Number(document.getElementById('copyDayTargetSelect')?.value);
+      const src = plan?.days[state.activeDayIndex];
+      const dst = plan?.days[targetIdx];
+      if (src && dst && src !== dst) {
+        dst.title = src.title;
+        dst.isRest = src.isRest;
+        dst.items = src.items.map((it) => makeWorkoutItem(it.exerciseId, {
+          sets: it.sets,
+          reps: it.reps,
+          restSec: it.restSec,
+          weightKg: it.weightKg,
+          note: it.note,
+          completedSets: [],
+        }));
+        state.activeDayIndex = targetIdx;
+        persistPlanner();
+        refreshPalette(0);
+        renderCatalog();
+        renderInspector();
+        showAppNotice(`✓ 已将训练内容复制到${DAY_LABELS[targetIdx]}`, 2400);
+      }
+      return;
+    }
+    const stepBtn = e.target.closest('[data-step-sets]');
+    if (stepBtn) {
+      const [uid, dStr] = stepBtn.dataset.stepSets.split(':');
+      const item = getActivePlan()?.days[state.activeDayIndex]?.items.find((x) => x.uid === uid);
+      if (item) {
+        item.sets = Math.max(1, Math.min(12, (Number(item.sets) || 3) + Number(dStr)));
+        item.completedSets = (item.completedSets || []).filter((i) => i < item.sets);
+        persistPlanner();
+        refreshPalette(0);
+        renderInspector();
+      }
+      return;
+    }
+    const checkNextBtn = e.target.closest('[data-check-next]');
+    if (checkNextBtn) {
+      const uid = checkNextBtn.dataset.checkNext;
+      const item = getActivePlan()?.days[state.activeDayIndex]?.items.find((x) => x.uid === uid);
+      if (item) {
+        if (!Array.isArray(item.completedSets)) item.completedSets = [];
+        const total = Math.max(1, Number(item.sets) || 3);
+        let nextIdx = -1;
+        for (let i = 0; i < total; i++) {
+          if (!item.completedSets.includes(i)) { nextIdx = i; break; }
+        }
+        if (nextIdx >= 0) {
+          item.completedSets.push(nextIdx);
+          const ex = RIGGED_EXERCISE_MAP[item.exerciseId];
+          startRestTimer(item.restSec || 90, `${ex ? ex.name : ''} · 休息`);
+          persistPlanner();
+          renderInspector();
+        }
       }
       return;
     }
@@ -2434,6 +2787,8 @@ function bindEvents() {
         refreshPalette(0);
         renderCatalog();
         renderInspector();
+        const ex = RIGGED_EXERCISE_MAP[eid];
+        showAppNotice(`✓ 已将「${ex ? ex.name : eid}」加入${DAY_LABELS[state.activeDayIndex]}`, 2000);
       }
       return;
     }
@@ -2480,6 +2835,37 @@ function bindEvents() {
   });
 
   dom.inspectorContent.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'planSelect') {
+      state.plannerState.activePlanId = e.target.value;
+      state.activeDayIndex = 0;
+      persistPlanner();
+      refreshPalette(0);
+      renderCatalog();
+      renderInspector();
+      return;
+    }
+    if (e.target && e.target.id === 'importPlanFile') {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const imported = importPlanJSON(String(reader.result));
+          state.plannerState.plans.unshift(imported);
+          state.plannerState.activePlanId = imported.id;
+          state.activeDayIndex = 0;
+          persistPlanner();
+          refreshPalette(0);
+          renderCatalog();
+          renderInspector();
+          showAppNotice(`✓ 已导入「${imported.name}」`, 2400);
+        } catch (err) {
+          alert(`导入失败：${err.message}`);
+        }
+      };
+      reader.readAsText(file);
+      return;
+    }
     if (e.target && e.target.id === 'planDayTitleInput') {
       const day = getActivePlan()?.days[state.activeDayIndex];
       if (day) {
@@ -3019,6 +3405,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   cacheDom();
   initPWA();
   state.plannerState = loadPlannerState();
+  let savedTheme = null;
+  try { savedTheme = localStorage.getItem(THEME_STORAGE_KEY); } catch { savedTheme = null; }
+  setTheme(savedTheme === 'light' ? 'light' : 'dark', false);
   let savedPins = null;
   try { savedPins = localStorage.getItem(PINS_STORAGE_KEY); } catch { savedPins = null; }
   setPinsVisible(savedPins !== null ? savedPins === '1' : true, false);
