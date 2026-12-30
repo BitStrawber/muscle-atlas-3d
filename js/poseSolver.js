@@ -1,0 +1,776 @@
+// KineAtlas 3D — Anatomical 118-Bone PoseSolver with Exact 2-Bone Arm IK, Fist Grip & Aligned 3D Gym Props
+// Drives the real BodyParts3D SkinnedMesh using exact clinical DOF axes from human-muscle-rig.json,
+// ensuring straight/J-curve barbell & cable trajectories, proper pronated/neutral/supinated fist grips,
+// smooth ease-bone twist distribution, scapulohumeral rhythm, and grounded feet.
+
+import * as THREE from 'three';
+
+const DEG2RAD = Math.PI / 180;
+const IDENTITY_Q = new THREE.Quaternion();
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+
+const EASE_MAP = [
+  { main: 'upper_arm_l', eases: [{ name: 'upper_arm_ease1_l', w: 0.34 }, { name: 'upper_arm_ease2_l', w: 0.67 }] },
+  { main: 'upper_arm_r', eases: [{ name: 'upper_arm_ease1_r', w: 0.34 }, { name: 'upper_arm_ease2_r', w: 0.67 }] },
+  { main: 'forearm_l', eases: [{ name: 'forearm_ease1_l', w: 0.5 }] },
+  { main: 'forearm_r', eases: [{ name: 'forearm_ease1_r', w: 0.5 }] },
+  { main: 'radius_l', eases: [{ name: 'radius_ease1_l', w: 0.34 }, { name: 'radius_ease2_l', w: 0.67 }] },
+  { main: 'radius_r', eases: [{ name: 'radius_ease1_r', w: 0.34 }, { name: 'radius_ease2_r', w: 0.67 }] },
+  { main: 'thigh_l', eases: [{ name: 'thigh_ease1_l', w: 0.34 }, { name: 'thigh_ease2_l', w: 0.67 }] },
+  { main: 'thigh_r', eases: [{ name: 'thigh_ease1_r', w: 0.34 }, { name: 'thigh_ease2_r', w: 0.67 }] },
+  { main: 'shin_l', eases: [{ name: 'shin_ease1_l', w: 0.5 }] },
+  { main: 'shin_r', eases: [{ name: 'shin_ease1_r', w: 0.5 }] },
+];
+
+const DOF_ORDER = [
+  'side_bend', 'horizontal', 'flexion', 'abduction', 'dorsiflexion',
+  'inversion', 'upward', 'elevation', 'protraction', 'lift', 'turn',
+  'level', 'rotation', 'supination',
+];
+
+const SPINE_WEIGHTS = [0.16, 0.22, 0.24, 0.22, 0.16];
+
+const GRIP_PRESETS = {
+  pronated: -155,
+  semi_pronated: -125,
+  neutral: -85,
+  supinated: 0,
+};
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+function makeRightHandedBasis(xVec, yHintVec, outMat) {
+  const x = xVec.clone().normalize();
+  const y = yHintVec.clone().addScaledVector(x, -yHintVec.dot(x));
+  if (y.lengthSq() < 1e-8) {
+    y.set(Math.abs(x.y) < 0.9 ? 0 : 1, Math.abs(x.y) < 0.9 ? 1 : 0, 0);
+    y.addScaledVector(x, -y.dot(x));
+  }
+  y.normalize();
+  const z = new THREE.Vector3().crossVectors(x, y).normalize();
+  outMat.makeBasis(x, y, z);
+  return outMat;
+}
+
+export class PoseSolver {
+  constructor(rigRoot, meta) {
+    this.rigRoot = rigRoot;
+    this.meta = meta;
+    this.bones = new Map();
+    this.restQuats = new Map();
+    this.restPos = new Map();
+    this.jointDofs = new Map();
+
+    for (const j of meta.joints) {
+      this.jointDofs.set(j.name, j.dof || {});
+    }
+
+    rigRoot.traverse((obj) => {
+      if (obj.isBone || this.jointDofs.has(obj.name)) {
+        this.bones.set(obj.name, obj);
+        this.restQuats.set(obj.name, obj.quaternion.clone());
+        this.restPos.set(obj.name, obj.position.clone());
+      }
+    });
+
+    // Scratch math objects
+    this._qTmp = new THREE.Quaternion();
+    this._qDelta = new THREE.Quaternion();
+    this._qParent = new THREE.Quaternion();
+    this._axis = new THREE.Vector3();
+    this._vA = new THREE.Vector3();
+    this._vB = new THREE.Vector3();
+    this._vC = new THREE.Vector3();
+    this._vD = new THREE.Vector3();
+    this._vE = new THREE.Vector3();
+    this._vShoulderMid = new THREE.Vector3();
+    this._vQuery = new THREE.Vector3();
+    this._mWant = new THREE.Matrix4();
+    this._mDelta = new THREE.Matrix4();
+
+    // Cache bind-pose world arm geometry for exact 2-bone analytical IK on both sides
+    this.resetToRest();
+    this.armIKCache = {};
+    for (const side of ['l', 'r']) {
+      const ua = this.bones.get(`upper_arm_${side}`);
+      const fa = this.bones.get(`forearm_${side}`);
+      const m1 = this.bones.get(`middle_01_${side}`) || this.bones.get(`hand_${side}`);
+      if (!ua || !fa || !m1) continue;
+
+      const pS = ua.getWorldPosition(new THREE.Vector3());
+      const pE = fa.getWorldPosition(new THREE.Vector3());
+      const pT = m1.getWorldPosition(new THREE.Vector3());
+      const L1 = pS.distanceTo(pE);
+      const L2 = pE.distanceTo(pT);
+      const uRest = new THREE.Vector3().subVectors(pE, pS).normalize();
+      const fRest = new THREE.Vector3().subVectors(pT, pE).normalize();
+
+      const hSpec = this.jointDofs.get(`forearm_${side}`)?.flexion || [-1, 0, 0];
+      const hRest = new THREE.Vector3(hSpec[0], hSpec[1], hSpec[2]).normalize();
+      const restBasisMat = makeRightHandedBasis(uRest, hRest, new THREE.Matrix4());
+      const restBasisInv = restBasisMat.clone().invert();
+      const bindWorldQuatUA = ua.getWorldQuaternion(new THREE.Quaternion());
+
+      this.armIKCache[side] = { L1, L2, uRest, fRest, hRest, restBasisInv, bindWorldQuatUA };
+    }
+  }
+
+  resetToRest() {
+    for (const [name, bone] of this.bones.entries()) {
+      bone.quaternion.copy(this.restQuats.get(name));
+      bone.position.copy(this.restPos.get(name));
+    }
+    this.rigRoot.position.set(0, 0.074, 0);
+    this.rigRoot.updateMatrixWorld(true);
+  }
+
+  _applyJointDof(jointName, dofAngles) {
+    const bone = this.bones.get(jointName);
+    const dofSpec = this.jointDofs.get(jointName);
+    if (!bone || !dofSpec) return;
+
+    const restQ = this.restQuats.get(jointName);
+    this._qDelta.identity();
+
+    for (let i = 0; i < DOF_ORDER.length; i++) {
+      const key = DOF_ORDER[i];
+      const deg = dofAngles[key];
+      if (!deg) continue;
+      const ax = dofSpec[key];
+      if (!ax) continue;
+      this._axis.set(ax[0], ax[1], ax[2]).normalize();
+      this._qTmp.setFromAxisAngle(this._axis, deg * DEG2RAD);
+      this._qDelta.multiply(this._qTmp);
+    }
+
+    bone.quaternion.copy(restQ).multiply(this._qDelta);
+  }
+
+  // Curl all 5 fingers naturally around bars, dumbbells, and cable handles
+  applyFistGrip(side, strength = 1.0) {
+    const s = clamp(strength, 0, 1.2);
+    if (s < 0.02) return;
+    for (const f of ['index', 'middle', 'ring', 'little']) {
+      this._applyJointDof(`${f}_01_${side}`, { flexion: 76 * s });
+      this._applyJointDof(`${f}_02_${side}`, { flexion: 88 * s });
+      this._applyJointDof(`${f}_03_${side}`, { flexion: 62 * s });
+    }
+    this._applyJointDof(`thumb_01_${side}`, { abduction: 32 * s, flexion: 42 * s });
+    this._applyJointDof(`thumb_02_${side}`, { flexion: 42 * s });
+    this._applyJointDof(`thumb_03_${side}`, { flexion: 46 * s });
+  }
+
+  _distributeEaseBones() {
+    for (let i = 0; i < EASE_MAP.length; i++) {
+      const entry = EASE_MAP[i];
+      const mainBone = this.bones.get(entry.main);
+      if (!mainBone) continue;
+      const restMain = this.restQuats.get(entry.main);
+      this._qDelta.copy(restMain).invert().multiply(mainBone.quaternion);
+      for (let j = 0; j < entry.eases.length; j++) {
+        const ez = entry.eases[j];
+        const ezBone = this.bones.get(ez.name);
+        if (!ezBone) continue;
+        this._qTmp.copy(IDENTITY_Q).slerp(this._qDelta, ez.w);
+        ezBone.quaternion.copy(this.restQuats.get(ez.name)).multiply(this._qTmp);
+      }
+    }
+  }
+
+  // Exact 2-Bone Analytical Arm IK solving shoulder + elbow + wrist + fist cleanly in world space!
+  solveArmIK(side, targetWorld, poleDirWorld, gripCfg = {}) {
+    const cache = this.armIKCache[side];
+    if (!cache) return;
+    const ua = this.bones.get(`upper_arm_${side}`);
+    const fa = this.bones.get(`forearm_${side}`);
+    const m1 = this.bones.get(`middle_01_${side}`) || this.bones.get(`hand_${side}`);
+    if (!ua || !fa || !m1) return;
+
+    this.rigRoot.updateMatrixWorld(true);
+    const S = ua.getWorldPosition(this._vA);
+    ua.parent.getWorldQuaternion(this._qParent);
+
+    const { L1, L2, restBasisInv, bindWorldQuatUA } = cache;
+    const diff = this._vB.subVectors(targetWorld, S);
+    const rawDist = diff.length();
+    const minD = Math.abs(L1 - L2) + 0.03;
+    const maxD = L1 + L2 - 0.008;
+    const d = clamp(rawDist, minD, maxD);
+    const dirST = rawDist > 1e-5 ? diff.divideScalar(rawDist) : new THREE.Vector3(0, -1, 0);
+
+    // Law of cosines for shoulder angle beta
+    const cosBeta = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+    const sinBeta = Math.sqrt(Math.max(0, 1 - cosBeta * cosBeta));
+
+    const bendDir = this._vC.copy(poleDirWorld).addScaledVector(dirST, -poleDirWorld.dot(dirST));
+    if (bendDir.lengthSq() < 1e-6) {
+      bendDir.set(side === 'l' ? 1 : -1, 0, -0.5);
+      bendDir.addScaledVector(dirST, -bendDir.dot(dirST));
+    }
+    bendDir.normalize();
+
+    // Solved elbow world position E and clamped target T
+    const clampedT = this._vD.copy(S).addScaledVector(dirST, d);
+    const E = this._vE.copy(S).addScaledVector(dirST, L1 * cosBeta).addScaledVector(bendDir, L1 * sinBeta);
+
+    const uWant = new THREE.Vector3().subVectors(E, S).normalize();
+    const fWant = new THREE.Vector3().subVectors(clampedT, E).normalize();
+
+    // Anatomical elbow hinge axis: cross(uWant, fWant) aligns with forearm.dof.flexion (~ -X on both sides!)
+    const hWant = new THREE.Vector3().crossVectors(uWant, fWant);
+    if (hWant.lengthSq() < 1e-5) {
+      hWant.crossVectors(uWant, bendDir.clone().negate());
+    }
+    hWant.normalize();
+
+    makeRightHandedBasis(uWant, hWant, this._mWant);
+    this._mDelta.multiplyMatrices(this._mWant, restBasisInv);
+    this._qDelta.setFromRotationMatrix(this._mDelta);
+
+    // Apply exact world-space rotation to upper_arm relative to its live scapula parent
+    this._qTmp.copy(this._qDelta).multiply(bindWorldQuatUA);
+    ua.quaternion.copy(this._qParent).invert().multiply(this._qTmp);
+
+    // Reset forearm to rest so we measure exact signed elbow flexion angle
+    fa.quaternion.copy(this.restQuats.get(`forearm_${side}`));
+    this.rigRoot.updateMatrixWorld(true);
+
+    const pE_live = fa.getWorldPosition(this._vA);
+    const pM_live = m1.getWorldPosition(this._vB);
+    const fCurr = new THREE.Vector3().subVectors(pM_live, pE_live).normalize();
+    const hSpec = this.jointDofs.get(`forearm_${side}`).flexion;
+    const hLocal = new THREE.Vector3(hSpec[0], hSpec[1], hSpec[2]).normalize();
+    const faWorldQ = fa.getWorldQuaternion(this._qTmp);
+    const hWorld = hLocal.clone().applyQuaternion(faWorldQ).normalize();
+
+    const crossF = new THREE.Vector3().crossVectors(fCurr, fWant);
+    const elbowRad = Math.atan2(crossF.dot(hWorld), clamp(fCurr.dot(fWant), -1, 1));
+    const elbowDeg = clamp(elbowRad / DEG2RAD, 0, 146);
+    this._applyJointDof(`forearm_${side}`, { flexion: elbowDeg });
+
+    // Apply exact grip supination/pronation via radius bone
+    let supDeg = 0;
+    if (typeof gripCfg.supinationDeg === 'number') supDeg = gripCfg.supinationDeg;
+    else if (typeof gripCfg.grip === 'string' && GRIP_PRESETS[gripCfg.grip] !== undefined) {
+      supDeg = GRIP_PRESETS[gripCfg.grip];
+    }
+    this._applyJointDof(`radius_${side}`, { supination: supDeg });
+
+    // Optional wrist flexion/extension & natural closed fist grip
+    if (gripCfg.wristFlexDeg) {
+      this._applyJointDof(`hand_${side}`, { flexion: gripCfg.wristFlexDeg });
+    }
+    this.applyFistGrip(side, gripCfg.fist ?? 1.0);
+  }
+
+  // Blend two anatomical pose definitions smoothly (t ∈ [0, 1]) + optional exact 2-bone arm IK trajectory!
+  applyBlendedPose(poseA, poseB, t, ikSpec = null) {
+    // 1. Reset all bones to neutral rest pose
+    for (const [name, bone] of this.bones.entries()) {
+      bone.quaternion.copy(this.restQuats.get(name));
+      bone.position.copy(this.restPos.get(name));
+    }
+
+    // 2. Collect merged DOF angles between poseA and poseB
+    const resolved = {};
+    const mergeSide = (pose, weight) => {
+      if (!pose || weight === 0) return;
+      if (pose.bilateral) {
+        for (const [base, dofs] of Object.entries(pose.bilateral)) {
+          for (const suf of ['_l', '_r']) {
+            const jn = base + suf;
+            let dst = resolved[jn];
+            if (!dst) resolved[jn] = dst = {};
+            for (const [k, v] of Object.entries(dofs)) {
+              dst[k] = (dst[k] || 0) + v * weight;
+            }
+          }
+        }
+      }
+      if (pose.spine) {
+        for (let i = 0; i < 5; i++) {
+          const jn = `spine_0${i + 1}`;
+          let dst = resolved[jn];
+          if (!dst) resolved[jn] = dst = {};
+          const w = SPINE_WEIGHTS[i] * weight;
+          for (const [k, v] of Object.entries(pose.spine)) {
+            dst[k] = (dst[k] || 0) + v * w;
+          }
+        }
+      }
+      if (pose.joints) {
+        for (const [jn, dofs] of Object.entries(pose.joints)) {
+          let dst = resolved[jn];
+          if (!dst) resolved[jn] = dst = {};
+          for (const [k, v] of Object.entries(dofs)) {
+            dst[k] = (dst[k] || 0) + v * weight;
+          }
+        }
+      }
+    };
+
+    mergeSide(poseA, 1 - t);
+    mergeSide(poseB, t);
+
+    // 3. Automatic scapulohumeral rhythm for non-IK arm elevation
+    if (!ikSpec) {
+      for (const suf of ['_l', '_r']) {
+        const ua = resolved['upper_arm' + suf];
+        if (ua) {
+          const elev = Math.max(ua.abduction || 0, ua.flexion || 0);
+          if (elev > 30) {
+            const rhythm = Math.min(44, (elev - 30) * 0.30);
+            const scName = 'scapula' + suf;
+            if (!resolved[scName]) resolved[scName] = {};
+            resolved[scName].upward = (resolved[scName].upward || 0) + rhythm * 0.65;
+            const glName = 'girdle' + suf;
+            if (!resolved[glName]) resolved[glName] = {};
+            resolved[glName].lift = (resolved[glName].lift || 0) + rhythm * 0.35;
+          }
+        }
+      }
+    }
+
+    // 4. Apply resolved torso/scapula/leg/arm rotations
+    for (const [jn, dofs] of Object.entries(resolved)) {
+      this._applyJointDof(jn, dofs);
+    }
+
+    // 5. Optional automatic fist grip for non-IK exercises (bicep_curl, lateral_raise, tricep_pushdown)
+    const fistStrength = (poseA?.fist ?? 0) * (1 - t) + (poseB?.fist ?? poseA?.fist ?? 0) * t;
+    if (!ikSpec && fistStrength > 0.02) {
+      this.applyFistGrip('l', fistStrength);
+      this.applyFistGrip('r', fistStrength);
+    }
+
+    // 6. Position root smoothly
+    const offA = poseA?.rootOffset || [0, 0.074, 0];
+    const offB = poseB?.rootOffset || offA;
+    this.rigRoot.position.set(
+      offA[0] + (offB[0] - offA[0]) * t,
+      offA[1] + (offB[1] - offA[1]) * t,
+      offA[2] + (offB[2] - offA[2]) * t
+    );
+    this.rigRoot.updateMatrixWorld(true);
+
+    // 7. Auto-ground feet flush onto studio floor y = 0 using exact per-bone rest sole offsets
+    const grounded = poseA?.grounded ?? poseB?.grounded ?? true;
+    if (grounded) {
+      let clearance = Infinity;
+      const soleOffsets = [
+        ['foot_l', 0.064], ['foot_r', 0.064],
+        ['toes_l', 0.013], ['toes_r', 0.013],
+      ];
+      for (const [bName, restSoleY] of soleOffsets) {
+        const b = this.bones.get(bName);
+        if (!b) continue;
+        b.getWorldPosition(this._vA);
+        const c = this._vA.y - restSoleY;
+        if (c < clearance) clearance = c;
+      }
+      if (clearance < Infinity) {
+        this.rigRoot.position.y -= clearance;
+        this.rigRoot.updateMatrixWorld(true);
+      }
+    }
+
+    const pinFootZ = poseA?.pinFootZ ?? poseB?.pinFootZ ?? null;
+    if (pinFootZ !== null) {
+      const fL = this.bones.get('foot_l');
+      const fR = this.bones.get('foot_r');
+      if (fL && fR) {
+        fL.getWorldPosition(this._vA);
+        fR.getWorldPosition(this._vB);
+        const avgZ = (this._vA.z + this._vB.z) * 0.5;
+        this.rigRoot.position.z -= (avgZ - pinFootZ);
+        this.rigRoot.updateMatrixWorld(true);
+      }
+    }
+
+    // 8. Run Exact 2-Bone Analytical Arm IK if provided!
+    if (ikSpec) {
+      const sL = this.getBoneWorldPos('upper_arm_l', this._vA);
+      const sR = this.getBoneWorldPos('upper_arm_r', this._vB);
+      this._vShoulderMid.copy(sL).add(sR).multiplyScalar(0.5);
+
+      const solved = ikSpec(t, this._vShoulderMid, this);
+      if (solved && solved.targetL && solved.poleL) {
+        const tL = new THREE.Vector3(solved.targetL[0], solved.targetL[1], solved.targetL[2]);
+        const pL = new THREE.Vector3(solved.poleL[0], solved.poleL[1], solved.poleL[2]);
+        const tR = solved.targetR
+          ? new THREE.Vector3(solved.targetR[0], solved.targetR[1], solved.targetR[2])
+          : new THREE.Vector3(-tL.x, tL.y, tL.z);
+        const pR = solved.poleR
+          ? new THREE.Vector3(solved.poleR[0], solved.poleR[1], solved.poleR[2])
+          : new THREE.Vector3(-pL.x, pL.y, pL.z);
+
+        this.solveArmIK('l', tL, pL, solved);
+        this.solveArmIK('r', tR, pR, solved);
+      }
+    }
+
+    // 9. Distribute twists cleanly into all ease helper bones & update final matrices
+    this._distributeEaseBones();
+    this.rigRoot.updateMatrixWorld(true);
+  }
+
+  getBoneWorldPos(name, out = new THREE.Vector3()) {
+    const b = this.bones.get(name);
+    if (!b) return out.set(0, 1, 0);
+    return b.getWorldPosition(out);
+  }
+
+  getBoneWorldZ(name) {
+    return this.getBoneWorldPos(name, this._vQuery).z;
+  }
+}
+
+// --- Sleek Reusable 3D Gym Apparatus Props (Hand-Aligned & Zero Per-Frame Allocations) ---
+export class GymPropsRig {
+  constructor() {
+    this.group = new THREE.Group();
+    this.group.name = 'GymProps';
+
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.88 });
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.48, metalness: 0.55 });
+    const accentMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35, metalness: 0.65 });
+    const benchPadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.15 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.75 });
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85, metalness: 0.15 });
+    const cableMat = new THREE.LineBasicMaterial({ color: 0x94a3b8 });
+
+    // 1. Barbell (bar + plates)
+    this.barbell = new THREE.Group();
+    const barGeo = new THREE.CylinderGeometry(0.014, 0.014, 1.72, 14);
+    barGeo.rotateZ(Math.PI / 2);
+    const barMesh = new THREE.Mesh(barGeo, chromeMat);
+    barMesh.castShadow = true;
+    this.barbell.add(barMesh);
+    for (const s of [-1, 1]) {
+      const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.036, 24), plateMat);
+      p1.rotation.z = Math.PI / 2;
+      p1.position.x = s * 0.66;
+      p1.castShadow = true;
+      this.barbell.add(p1);
+      const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.028, 20), accentMat);
+      p2.rotation.z = Math.PI / 2;
+      p2.position.x = s * 0.71;
+      this.barbell.add(p2);
+    }
+    this.barbell.visible = false;
+    this.group.add(this.barbell);
+
+    // 2. Pair of Hand-Oriented Dumbbells (handle along local X matching knuckle grip axis!)
+    const makeDumbbell = () => {
+      const g = new THREE.Group();
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 10), chromeMat);
+      handle.rotation.z = Math.PI / 2;
+      g.add(handle);
+      for (const s of [-1, 1]) {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.05, 14), plateMat);
+        w.rotation.z = Math.PI / 2;
+        w.position.x = s * 0.09;
+        w.castShadow = true;
+        g.add(w);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.004, 8, 16), accentMat);
+        rim.rotation.y = Math.PI / 2;
+        rim.position.x = s * 0.115;
+        g.add(rim);
+      }
+      g.visible = false;
+      return g;
+    };
+    this.dbL = makeDumbbell();
+    this.dbR = makeDumbbell();
+    this.group.add(this.dbL, this.dbR);
+
+    // 3. Flat Bench (dynamically aligned straight under live supine pelvis & thorax, legs flush to y = 0!)
+    this.flatBench = new THREE.Group();
+    this.flatPad = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.065, 1.24), benchPadMat);
+    this.flatPad.position.set(0, 0.42, 0);
+    this.flatPad.castShadow = true;
+    this.flatPad.receiveShadow = true;
+    this.flatBench.add(this.flatPad);
+    this.flatLegs = [];
+    this.flatFeet = [];
+    for (const zPos of [-0.46, 0.46]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.39, 0.06), frameMat);
+      leg.position.set(0, 0.23, zPos);
+      this.flatBench.add(leg);
+      this.flatLegs.push(leg);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.035, 0.06), frameMat);
+      foot.position.set(0, 0.0175, zPos);
+      this.flatBench.add(foot);
+      this.flatFeet.push(foot);
+    }
+    this.flatBench.visible = false;
+    this.group.add(this.flatBench);
+
+    // 4. 30° Incline Bench (dynamically aligned directly behind live reclined pelvis->spine!)
+    this.inclineBench = new THREE.Group();
+    this.incSeat = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.06, 0.36), benchPadMat);
+    this.incBack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.86), benchPadMat);
+    this.incBack.castShadow = true;
+    this.incLegF = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.06), frameMat);
+    this.incLegB = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.68, 0.06), frameMat);
+    this.incBaseBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.86), frameMat);
+    this.inclineBench.add(this.incSeat, this.incBack, this.incLegF, this.incLegB, this.incBaseBar);
+    this.inclineBench.visible = false;
+    this.group.add(this.inclineBench);
+
+    // 5. Lat Pulldown Seat + Thigh Lock Roller + Wide Bar + Twin Face-Pull Rope Attachment
+    this.cableSeat = new THREE.Group();
+    this.cPad = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.065, 0.42), benchPadMat);
+    this.cPad.position.set(0, 0.44, 0.05);
+    this.cLeg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.44, 0.07), frameMat);
+    this.cLeg.position.set(0, 0.22, 0.05);
+    this.cFoot = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.035, 0.14), frameMat);
+    this.cFoot.position.set(0, 0.0175, 0.05);
+    const rollerGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.44, 14);
+    rollerGeo.rotateZ(Math.PI / 2);
+    this.cThighRoller = new THREE.Mesh(rollerGeo, benchPadMat);
+    this.cThighRoller.castShadow = true;
+    this.cRollerPost = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.56, 0.05), frameMat);
+    this.cableSeat.add(this.cPad, this.cLeg, this.cFoot, this.cThighRoller, this.cRollerPost);
+    this.cableSeat.visible = false;
+    this.group.add(this.cableSeat);
+
+    this.cableBar = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 1.0, 10), chromeMat);
+    this.cableBar.rotation.z = Math.PI / 2;
+    this.cableBar.visible = false;
+    this.group.add(this.cableBar);
+
+    // Twin rope halves for authentic Face Pull!
+    const ropeGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(), new THREE.Vector3(),
+      new THREE.Vector3(), new THREE.Vector3(),
+    ]);
+    this.ropeLines = new THREE.Group();
+    const ropeCylGeo = new THREE.CylinderGeometry(0.011, 0.011, 1.0, 8);
+    ropeCylGeo.rotateX(Math.PI / 2);
+    this.ropeL = new THREE.Mesh(ropeCylGeo, ropeMat);
+    this.ropeR = new THREE.Mesh(ropeCylGeo, ropeMat);
+    this.ropeNode = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), plateMat);
+    this.ropeLines.add(this.ropeL, this.ropeR, this.ropeNode);
+    this.ropeLines.visible = false;
+    this.group.add(this.ropeLines);
+    this._ropeGeoUnused = ropeGeo;
+
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 2, 0)]);
+    this.cableLine = new THREE.Line(lineGeo, cableMat);
+    this.cableLine.visible = false;
+    this.group.add(this.cableLine);
+
+    this._pL = new THREE.Vector3();
+    this._pR = new THREE.Vector3();
+    this._mid = new THREE.Vector3();
+    this._barDir = new THREE.Vector3();
+    this._knuckleA = new THREE.Vector3();
+    this._knuckleB = new THREE.Vector3();
+    this._gripAxis = new THREE.Vector3();
+  }
+
+  hideAll() {
+    this.barbell.visible = false;
+    this.dbL.visible = false;
+    this.dbR.visible = false;
+    this.flatBench.visible = false;
+    this.inclineBench.visible = false;
+    this.cableSeat.visible = false;
+    this.cableBar.visible = false;
+    this.ropeLines.visible = false;
+    this.cableLine.visible = false;
+  }
+
+  _orientDumbbellToHand(db, side, poseSolver) {
+    const mBone = poseSolver.bones.has(`middle_01_${side}`) ? `middle_01_${side}` : `hand_${side}`;
+    const iBone = poseSolver.bones.has(`index_01_${side}`) ? `index_01_${side}` : mBone;
+    const lBone = poseSolver.bones.has(`little_01_${side}`) ? `little_01_${side}` : mBone;
+
+    poseSolver.getBoneWorldPos(mBone, this._mid);
+    poseSolver.getBoneWorldPos(iBone, this._knuckleA);
+    poseSolver.getBoneWorldPos(lBone, this._knuckleB);
+    this._gripAxis.subVectors(this._knuckleA, this._knuckleB);
+    if (this._gripAxis.lengthSq() > 1e-6) {
+      this._gripAxis.normalize();
+      db.quaternion.setFromUnitVectors(X_AXIS, this._gripAxis);
+    }
+    db.position.copy(this._mid);
+  }
+
+  _alignBarBetweenPalms(barObj) {
+    this._barDir.subVectors(this._pL, this._pR);
+    const len = this._barDir.length();
+    if (len > 1e-4) {
+      this._barDir.divideScalar(len);
+      // Cylinder rotated along Z->X needs alignment from X_AXIS to _barDir
+      barObj.quaternion.setFromUnitVectors(X_AXIS, this._barDir);
+    }
+    barObj.position.copy(this._mid);
+    return len;
+  }
+
+  _alignCableBar(barW) {
+    this._barDir.subVectors(this._pL, this._pR);
+    const span = this._barDir.length();
+    this.cableBar.scale.set(1, barW, 1);
+    if (span > 1e-4) {
+      this._barDir.divideScalar(span);
+      const qAlign = new THREE.Quaternion().setFromUnitVectors(X_AXIS, this._barDir);
+      const qCyl = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+      this.cableBar.quaternion.copy(qAlign).multiply(qCyl);
+    }
+    this.cableBar.position.copy(this._mid);
+    return span;
+  }
+
+  _positionRopeHalf(mesh, pStart, pEnd) {
+    const d = this._barDir.subVectors(pEnd, pStart);
+    const len = Math.max(0.05, d.length());
+    mesh.position.copy(pStart).addScaledVector(d, 0.5);
+    mesh.lookAt(pEnd);
+    mesh.scale.set(1, 1, len);
+  }
+
+  update(propType, poseSolver) {
+    this.hideAll();
+    if (!propType || !poseSolver) return;
+
+    const pBoneL = poseSolver.bones.has('middle_01_l') ? 'middle_01_l' : 'hand_l';
+    const pBoneR = poseSolver.bones.has('middle_01_r') ? 'middle_01_r' : 'hand_r';
+    poseSolver.getBoneWorldPos(pBoneL, this._pL);
+    poseSolver.getBoneWorldPos(pBoneR, this._pR);
+    this._mid.copy(this._pL).add(this._pR).multiplyScalar(0.5);
+
+    if (propType === 'barbell_flat_bench') {
+      // Auto-align flat bench pad strictly beneath supine pelvis -> head, legs grounded flush to y = 0!
+      const pel = poseSolver.getBoneWorldPos('pelvis', new THREE.Vector3());
+      const hed = poseSolver.getBoneWorldPos('head', new THREE.Vector3());
+      const midZ = (pel.z + hed.z) * 0.5;
+      const topY = Math.min(pel.y, hed.y) - 0.065;
+      const padY = topY - 0.0325;
+      this.flatBench.position.set(0, 0, midZ);
+      this.flatPad.position.set(0, padY, 0);
+      const legH = Math.max(0.18, padY - 0.0325 - 0.035);
+      for (let i = 0; i < this.flatLegs.length; i++) {
+        this.flatLegs[i].scale.set(1, legH / 0.39, 1);
+        this.flatLegs[i].position.y = 0.035 + legH * 0.5;
+        this.flatFeet[i].position.y = 0.0175;
+      }
+      this.flatBench.visible = true;
+      this.barbell.visible = true;
+      this._alignBarBetweenPalms(this.barbell);
+    } else if (propType === 'dumbbells_incline_bench') {
+      // Auto-align 30° incline backrest strictly BEHIND live pelvis -> neck_01!
+      const pel = poseSolver.getBoneWorldPos('pelvis', new THREE.Vector3());
+      const sp5 = poseSolver.getBoneWorldPos('spine_05', new THREE.Vector3());
+      const dir = new THREE.Vector3().subVectors(sp5, pel).normalize();
+      // Back-side normal perpendicular to torso in YZ plane (pointing -Z, -Y)
+      const backNorm = new THREE.Vector3(0, -dir.z, dir.y).normalize();
+      if (backNorm.z > 0) backNorm.negate();
+
+      const backMid = pel.clone().addScaledVector(sp5, 1).multiplyScalar(0.5).addScaledVector(backNorm, 0.115);
+      this.incBack.position.copy(backMid);
+      // Local +Z of BoxGeometry(0.28, 0.06, 0.86) points along torso direction (pelvis -> sp5)
+      this.incBack.lookAt(backMid.clone().add(dir));
+
+      this.incSeat.position.set(0, pel.y - 0.115, pel.z + 0.08);
+      this.incSeat.rotation.set(10 * DEG2RAD, 0, 0);
+
+      const frontLegH = Math.max(0.18, this.incSeat.position.y - 0.02);
+      this.incLegF.scale.set(1, frontLegH / 0.42, 1);
+      this.incLegF.position.set(0, frontLegH * 0.5, this.incSeat.position.z);
+
+      const backSupportZ = sp5.z - 0.14;
+      const backSupportH = Math.max(0.22, sp5.y - 0.12);
+      this.incLegB.scale.set(1, backSupportH / 0.68, 1);
+      this.incLegB.position.set(0, backSupportH * 0.5, backSupportZ);
+
+      this.incBaseBar.position.set(0, 0.02, (this.incSeat.position.z + backSupportZ) * 0.5);
+      this.incBaseBar.scale.set(1, 1, Math.max(0.6, Math.abs(this.incSeat.position.z - backSupportZ) + 0.18) / 0.86);
+
+      this.inclineBench.visible = true;
+      this.dbL.visible = true;
+      this.dbR.visible = true;
+      this._orientDumbbellToHand(this.dbL, 'l', poseSolver);
+      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
+    } else if (propType === 'dumbbells') {
+      this.dbL.visible = true;
+      this.dbR.visible = true;
+      this._orientDumbbellToHand(this.dbL, 'l', poseSolver);
+      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
+    } else if (propType === 'barbell') {
+      this.barbell.visible = true;
+      this._alignBarBetweenPalms(this.barbell);
+    } else if (propType === 'cable_pulldown') {
+      // Align seat beneath live pelvis & thigh-lock roller directly over live mid-thighs
+      const pel = poseSolver.getBoneWorldPos('pelvis', new THREE.Vector3());
+      const thL = poseSolver.getBoneWorldPos('thigh_l', new THREE.Vector3());
+      const shL = poseSolver.getBoneWorldPos('shin_l', new THREE.Vector3());
+      const spL = poseSolver.getBoneWorldPos('upper_arm_l', new THREE.Vector3());
+      const spR = poseSolver.getBoneWorldPos('upper_arm_r', new THREE.Vector3());
+      const shMidZ = (spL.z + spR.z) * 0.5;
+
+      const seatY = Math.max(0.32, pel.y - 0.095);
+      const seatZ = pel.z + 0.04;
+      this.cPad.position.set(0, seatY, seatZ);
+      const cLegH = Math.max(0.18, seatY - 0.0325 - 0.035);
+      this.cLeg.scale.set(1, cLegH / 0.44, 1);
+      this.cLeg.position.set(0, 0.035 + cLegH * 0.5, seatZ);
+      this.cFoot.position.set(0, 0.0175, seatZ);
+
+      const thighMidY = (thL.y + shL.y) * 0.5;
+      const thighMidZ = (thL.z + shL.z) * 0.5;
+      const rollerY = thighMidY + 0.065;
+      const rollerZ = thighMidZ + 0.04;
+      this.cThighRoller.position.set(0, rollerY, rollerZ);
+      const postH = Math.max(0.24, rollerY);
+      this.cRollerPost.scale.set(1, postH / 0.56, 1);
+      this.cRollerPost.position.set(0, postH * 0.5, rollerZ + 0.04);
+      this.cableSeat.visible = true;
+
+      this.cableBar.visible = true;
+      this._barDir.subVectors(this._pL, this._pR);
+      const barW = Math.max(0.95, this._barDir.length() + 0.34);
+      this._alignCableBar(barW);
+
+      // Stationary overhead pulley directly above vertical bar path!
+      this.cableLine.visible = true;
+      const arr = this.cableLine.geometry.attributes.position.array;
+      arr[0] = this._mid.x; arr[1] = this._mid.y; arr[2] = this._mid.z;
+      arr[3] = 0; arr[4] = 2.32; arr[5] = shMidZ + 0.15;
+      this.cableLine.geometry.attributes.position.needsUpdate = true;
+    } else if (propType === 'cable_pushdown') {
+      const elL = poseSolver.getBoneWorldPos('forearm_l', new THREE.Vector3());
+      const elR = poseSolver.getBoneWorldPos('forearm_r', new THREE.Vector3());
+      const elbowMidZ = (elL.z + elR.z) * 0.5;
+
+      this.cableBar.visible = true;
+      this._alignCableBar(0.48);
+
+      // Stationary overhead pulley centered over pushdown arc!
+      this.cableLine.visible = true;
+      const arr = this.cableLine.geometry.attributes.position.array;
+      arr[0] = this._mid.x; arr[1] = this._mid.y; arr[2] = this._mid.z;
+      arr[3] = 0; arr[4] = 2.08; arr[5] = elbowMidZ + 0.24;
+      this.cableLine.geometry.attributes.position.needsUpdate = true;
+    } else if (propType === 'cable_face_pull') {
+      this.ropeLines.visible = true;
+      // Stationary horizontal front pulley at eye/face height so cable stays horizontal along +Z!
+      const headPos = poseSolver.getBoneWorldPos('head', new THREE.Vector3());
+      const spL = poseSolver.getBoneWorldPos('upper_arm_l', new THREE.Vector3());
+      const spR = poseSolver.getBoneWorldPos('upper_arm_r', new THREE.Vector3());
+      const cableY = (spL.y + spR.y) * 0.5 + 0.06;
+      const hub = new THREE.Vector3(0, cableY, Math.max(headPos.z + 0.42, this._mid.z + 0.24));
+      this.ropeNode.position.copy(hub);
+      this._positionRopeHalf(this.ropeL, hub, this._pL);
+      this._positionRopeHalf(this.ropeR, hub, this._pR);
+
+      this.cableLine.visible = true;
+      const arr = this.cableLine.geometry.attributes.position.array;
+      arr[0] = hub.x; arr[1] = hub.y; arr[2] = hub.z;
+      arr[3] = 0; arr[4] = cableY; arr[5] = headPos.z + 1.15;
+      this.cableLine.geometry.attributes.position.needsUpdate = true;
+    }
+  }
+}

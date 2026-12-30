@@ -1,0 +1,33 @@
+{
+  "name": "Muscle Atlas 3D — 健身解剖与肌肉力线实验室",
+  "short_name": "Muscle Atlas 3D",
+  "description": "高精度 3D 人体肌肉解剖、动态肌力线与 16 项健身标准动作离线学习实验室",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070a11",
+  "theme_color": "#090d16",
+  "lang": "zh-CN",
+  "categories": ["health", "fitness", "education"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
