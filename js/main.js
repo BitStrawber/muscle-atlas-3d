@@ -247,6 +247,29 @@ function getCurrentVolumeSummary() {
   return computePlanVolume(plan, RIGGED_EXERCISE_MAP, dayIdx);
 }
 
+function getActiveCoveredBy(grp, headBase) {
+  if (!grp) return [];
+  if (headBase) {
+    const head = grp.heads.find((h) => h.base === headBase);
+    if (head && head.coveredBy && head.coveredBy.length > 0) return head.coveredBy;
+  }
+  return grp.coveredBy && grp.coveredBy.length > 0 ? grp.coveredBy : [];
+}
+
+function syncAutoPeelForSelection(grp, headBase) {
+  state.autoPeeledBases.clear();
+  const covered = getActiveCoveredBy(grp, headBase);
+  if (covered.length > 0) {
+    state.peelSuperficial = true;
+    covered.forEach((b) => {
+      state.manualShownBases.delete(b);
+      state.autoPeeledBases.add(b);
+    });
+  } else {
+    state.peelSuperficial = false;
+  }
+}
+
 function getEffectivePeeledBases() {
   const out = new Set();
   if (state.globalPeelDepth === 1) {
@@ -1128,14 +1151,8 @@ function selectMuscleGroup(groupId, headBase = null, focusCam = true) {
   state.selectedGroupId = groupId;
   state.selectedHeadBase = headBase;
   state.customStructureBase = null;
-  // Auto-peel superficial covering muscles whenever user selects a deep/small muscle!
-  state.autoPeeledBases.clear();
-  if (grp.coveredBy && grp.coveredBy.length > 0) {
-    state.peelSuperficial = true;
-    grp.coveredBy.forEach((b) => state.autoPeeledBases.add(b));
-  } else {
-    state.peelSuperficial = false;
-  }
+  // Auto-peel superficial covering muscles whenever user selects a deep/small muscle or head!
+  syncAutoPeelForSelection(grp, headBase);
   state.demoActive = false;
   state.demoPlaying = false;
   state.demoPhase = 0.25;
@@ -1532,11 +1549,12 @@ function renderInspector() {
           </div>`
         : '';
 
-    // Per-covering-muscle interactive hide chips for deep/small muscles!
+    // Per-covering-muscle interactive hide chips for deep/small muscles & deep heads!
     let peelControl = '';
-    if (m.coveredBy && m.coveredBy.length > 0) {
-      const anyHidden = m.coveredBy.some((b) => effectivePeeled.has(b));
-      const chips = m.coveredBy
+    const activeCoveredBy = getActiveCoveredBy(m, state.selectedHeadBase);
+    if (activeCoveredBy.length > 0) {
+      const anyHidden = activeCoveredBy.some((b) => effectivePeeled.has(b));
+      const chips = activeCoveredBy
         .map((b) => {
           const isHid = effectivePeeled.has(b);
           return `<button type="button" class="peel-chip ${isHid ? 'hidden-layer' : ''}" data-toggle-cover="${b}" title="点击单独隐藏/恢复此上层覆盖肌">${isHid ? '已隐 ' : ''}${getShortMuscleZh(b)}</button>`;
@@ -2203,7 +2221,9 @@ function bindEvents() {
     const headBtn = e.target.closest('.head-pill');
     if (headBtn) {
       state.selectedHeadBase = headBtn.dataset.headBase || null;
+      syncAutoPeelForSelection(FITNESS_MUSCLE_MAP[state.selectedGroupId], state.selectedHeadBase);
       refreshPalette(0);
+      markShadowDirty();
       renderInspector();
       return;
     }
@@ -2263,18 +2283,19 @@ function bindEvents() {
     }
     if (e.target.closest('#togglePeelBtn')) {
       const m = FITNESS_MUSCLE_MAP[state.selectedGroupId];
-      if (m && m.coveredBy) {
+      const activeCoveredBy = getActiveCoveredBy(m, state.selectedHeadBase);
+      if (activeCoveredBy.length > 0) {
         const eff = getEffectivePeeledBases();
-        const anyHidden = m.coveredBy.some((b) => eff.has(b));
+        const anyHidden = activeCoveredBy.some((b) => eff.has(b));
         if (anyHidden) {
-          m.coveredBy.forEach((b) => {
+          activeCoveredBy.forEach((b) => {
             state.autoPeeledBases.delete(b);
             state.manualHiddenBases.delete(b);
             state.manualShownBases.add(b);
           });
           state.peelSuperficial = false;
         } else {
-          m.coveredBy.forEach((b) => {
+          activeCoveredBy.forEach((b) => {
             state.manualShownBases.delete(b);
             state.autoPeeledBases.add(b);
           });

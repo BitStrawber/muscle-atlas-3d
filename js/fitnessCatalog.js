@@ -26,7 +26,7 @@ export const FITNESS_MUSCLES = [
     heads: [
       { base: 'pectoralis_major_clavicular', name: '上束 · 锁骨部', enName: 'Clavicular Part', pullDirL: [0.82, -0.45, -0.34] },
       { base: 'pectoralis_major_sternocostal', name: '中束 · 胸肋部', enName: 'Sternocostal Part', pullDirL: [0.95, 0.08, -0.28] },
-      { base: 'pectoralis_major_abdominal', name: '下束 · 腹部', enName: 'Abdominal Part', pullDirL: [0.76, 0.58, -0.28] },
+      { base: 'pectoralis_major_abdominal', name: '下束 · 腹部', enName: 'Abdominal Part', pullDirL: [0.76, 0.58, -0.28], coveredBy: ['rectus_abdominis', 'external_oblique'] },
     ],
   },
   {
@@ -435,7 +435,7 @@ export const FITNESS_MUSCLES = [
     },
     heads: [
       { base: 'external_oblique', name: '腹外斜肌', enName: 'External Oblique', pullDirL: [-0.42, -0.78, 0.46] },
-      { base: 'internal_oblique', name: '腹内斜肌', enName: 'Internal Oblique', pullDirL: [-0.36, 0.78, 0.50] },
+      { base: 'internal_oblique', name: '腹内斜肌', enName: 'Internal Oblique', pullDirL: [-0.36, 0.78, 0.50], coveredBy: ['external_oblique'] },
     ],
   },
   {
@@ -565,7 +565,7 @@ export const FITNESS_MUSCLES = [
       { base: 'rectus_femoris', name: '股直肌（居中）', enName: 'Rectus Femoris', pullDirL: [-0.05, -0.99, 0.02] },
       { base: 'vastus_lateralis', name: '股外侧肌', enName: 'Vastus Lateralis', pullDirL: [-0.14, -0.98, 0.05] },
       { base: 'vastus_medialis', name: '股内侧肌（水滴肌）', enName: 'Vastus Medialis', pullDirL: [0.16, -0.98, 0.06] },
-      { base: 'vastus_intermedius', name: '股中间肌（深层）', enName: 'Vastus Intermedius', pullDirL: [-0.04, -0.99, 0.02] },
+      { base: 'vastus_intermedius', name: '股中间肌（深层）', enName: 'Vastus Intermedius', pullDirL: [-0.04, -0.99, 0.02], coveredBy: ['rectus_femoris'] },
     ],
   },
   {
