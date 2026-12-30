@@ -13,50 +13,50 @@ export const EQUIPMENT_OPTIONS = [
   { id: 'bodyweight', label: '徒手/单杠' },
 ];
 
-function landmark(id, name, mev, mav, mrv, bases, suggestedExercises) {
-  return { id, name, mev, mav, mrv, bases, suggestedExercises };
+function landmark(id, name, mev, mav, mrv, bases, suggestedExercises, baseRecoveryH = 48) {
+  return { id, name, mev, mav, mrv, bases, suggestedExercises, baseRecoveryH };
 }
 
-// 每周有效组数参考值。MEV、MAV、MRV 分别表示最低有效、适宜和最大可恢复训练量。
+// 每周有效组数参考值与基础恢复周期（小时）。依据 NSCA / Schoenfeld / RP 指南。
 export const VOLUME_LANDMARKS = [
   landmark('chest', '胸肌', 8, 14, 22, [
     'pectoralis_major_clavicular', 'pectoralis_major_sternocostal',
     'pectoralis_major_abdominal', 'pectoralis_minor',
-  ], ['bench_press', 'incline_press', 'cable_fly', 'push_up']),
+  ], ['bench_press', 'incline_press', 'cable_fly', 'push_up'], 48),
   landmark('back', '背部', 10, 16, 24, [
     'latissimus_dorsi', 'trapezius_upper', 'trapezius_middle', 'trapezius_lower',
     'rhomboids', 'teres_major',
-  ], ['lat_pulldown', 'barbell_row', 'single_arm_db_row', 'chin_up']),
+  ], ['lat_pulldown', 'barbell_row', 'single_arm_db_row', 'chin_up'], 54),
   landmark('delts', '肩部与肩袖', 6, 14, 22, [
     'deltoid_anterior', 'deltoid_lateral', 'deltoid_posterior', 'supraspinatus',
     'infraspinatus', 'teres_minor', 'subscapularis',
-  ], ['overhead_press', 'lateral_raise', 'face_pull', 'pike_push_up']),
+  ], ['overhead_press', 'lateral_raise', 'face_pull', 'pike_push_up'], 36),
   landmark('biceps', '二头/屈肘', 6, 12, 20, [
     'biceps_brachii_long', 'biceps_brachii_short', 'brachialis', 'brachioradialis',
-  ], ['bicep_curl', 'hammer_curl', 'chin_up']),
+  ], ['bicep_curl', 'hammer_curl', 'chin_up'], 36),
   landmark('triceps', '肱三头肌', 6, 12, 20, [
     'triceps_long', 'triceps_lateral', 'triceps_medial',
-  ], ['tricep_pushdown', 'overhead_tricep_ext', 'chest_dip', 'push_up']),
+  ], ['tricep_pushdown', 'overhead_tricep_ext', 'chest_dip', 'push_up'], 42),
   landmark('quads', '股四头肌', 6, 12, 20, [
     'rectus_femoris', 'vastus_lateralis', 'vastus_medialis', 'vastus_intermedius',
-  ], ['barbell_squat', 'goblet_squat', 'bulgarian_split_squat', 'squat']),
+  ], ['barbell_squat', 'goblet_squat', 'bulgarian_split_squat', 'squat'], 60),
   landmark('hamstrings', '腘绳肌', 4, 10, 16, [
     'biceps_femoris_long', 'biceps_femoris_short', 'semitendinosus', 'semimembranosus',
-  ], ['rdl', 'hip_thrust', 'bulgarian_split_squat', 'squat']),
+  ], ['rdl', 'hip_thrust', 'bulgarian_split_squat', 'squat'], 60),
   landmark('glutes', '臀肌与髋稳定', 4, 10, 18, [
     'gluteus_maximus', 'gluteus_medius', 'gluteus_minimus', 'piriformis', 'deep_hip_rotators',
-  ], ['hip_thrust', 'bulgarian_split_squat', 'forward_lunge', 'squat']),
+  ], ['hip_thrust', 'bulgarian_split_squat', 'forward_lunge', 'squat'], 54),
   landmark('calves', '小腿肌群', 6, 12, 20, [
     'gastrocnemius_medial', 'gastrocnemius_lateral', 'soleus', 'tibialis_anterior',
     'fibularis_longus', 'fibularis_brevis', 'tibialis_posterior',
-  ], ['standing_calf_raise', 'jumping_jack', 'squat']),
+  ], ['standing_calf_raise', 'jumping_jack', 'squat'], 24),
   landmark('core', '核心与竖脊肌', 4, 10, 18, [
     'rectus_abdominis', 'external_oblique', 'internal_oblique', 'transversus_abdominis',
     'quadratus_lumborum', 'deep_spinal_muscles', 'pelvic_floor', 'erector_spinae',
-  ], ['pallof_press', 'hanging_leg_raise', 'crunch', 'side_bend']),
+  ], ['pallof_press', 'hanging_leg_raise', 'crunch', 'side_bend'], 24),
   landmark('adductors', '髋内收/前锯稳定', 0, 6, 12, [
     'adductor_magnus', 'adductor_longus', 'adductor_brevis', 'pectineus', 'gracilis', 'serratus_anterior',
-  ], ['squat', 'push_up', 'pike_push_up']),
+  ], ['squat', 'push_up', 'pike_push_up'], 36),
 ];
 
 // 这里的键也是导入时的动作白名单。负重由使用者填写，0 表示徒手或尚未记录。
@@ -533,6 +533,214 @@ export function computePlanVolume(plan, exercisesMap, dayIndex = null) {
     .sort((a, b) => b.deficit - a.deficit || b.mev - a.mev);
 
   return { totalSets, totalCompletedSets, buckets, volumeByBase, gaps };
+}
+
+// --- Muscle Recovery Period & Schedule Conflict Analysis (NSCA / Schoenfeld / RP) ---
+export function getBucketIdForBase(base) {
+  return BUCKET_BY_BASE.get(base)?.id ?? null;
+}
+
+export function requiredRecoveryHours(bucket, sessionSets, isStrength = false) {
+  if (!bucket || sessionSets < 2.0) return 0;
+  let mult = 1.0;
+  if (sessionSets < 4) mult = 0.78;
+  else if (sessionSets <= 7) mult = 1.0;
+  else if (sessionSets <= 10) mult = 1.20;
+  else mult = 1.35;
+  let h = (bucket.baseRecoveryH ?? 48) * mult;
+  if (isStrength && (bucket.baseRecoveryH ?? 48) >= 48) h += 6;
+  h = Math.max(24, Math.min(84, h));
+  return Math.round(h / 12) * 12;
+}
+
+function buildDayBucketSets(plan, exercisesMap) {
+  return plan.days.map((day) => {
+    const map = new Map();
+    if (day?.isRest) return map;
+    for (const item of day?.items ?? []) {
+      const id = item.exerciseId;
+      if (!validExercise(id)) continue;
+      const sets = numberInRange(item.sets, 0, 0, 100);
+      if (sets <= 0) continue;
+      const exercise = exercisesMap instanceof Map ? exercisesMap.get(id) : exercisesMap?.[id];
+      const credits = recruitmentCredits(id, exercise);
+      const perBucket = new Map();
+      for (const [base, credit] of credits) {
+        const bId = BUCKET_BY_BASE.get(base)?.id;
+        if (!bId) continue;
+        perBucket.set(bId, Math.max(perBucket.get(bId) ?? 0, credit));
+      }
+      for (const [bId, credit] of perBucket) {
+        map.set(bId, (map.get(bId) ?? 0) + sets * credit);
+      }
+    }
+    return map;
+  });
+}
+
+function evalDayBucketReadiness(bucket, d, dayBucketSets, isStrength) {
+  let remainingH = 0;
+  let neededH = 0;
+  let sourceDayIdx = -1;
+  let sourceSets = 0;
+  let lastTrainedDayIdx = -1;
+  let lastDaysAgo = -1;
+  let lastSets = 0;
+
+  for (let offset = 1; offset <= 6; offset++) {
+    const prevIdx = (d - offset + 7) % 7;
+    const prevSets = dayBucketSets[prevIdx]?.get(bucket.id) ?? 0;
+    if (prevSets < 2.0) continue;
+    if (lastTrainedDayIdx === -1) {
+      lastTrainedDayIdx = prevIdx;
+      lastDaysAgo = offset;
+      lastSets = prevSets;
+    }
+    if (offset <= 3) {
+      const need = requiredRecoveryHours(bucket, prevSets, isStrength);
+      const rem = Math.max(0, need - offset * 24);
+      if (rem > remainingH || (rem > 0 && rem === remainingH && sourceDayIdx === -1)) {
+        remainingH = rem;
+        neededH = need;
+        sourceDayIdx = prevIdx;
+        sourceSets = prevSets;
+      }
+    }
+  }
+
+  const status = remainingH > 12 ? 'fatigued' : remainingH > 0 ? 'caution' : 'ready';
+  const readyDayIndex = remainingH > 0 ? (d + Math.ceil(remainingH / 24)) % 7 : d;
+  const elapsedH = sourceDayIdx >= 0 ? ((d - sourceDayIdx + 7) % 7) * 24 : lastDaysAgo > 0 ? lastDaysAgo * 24 : null;
+  const recoveryPct = remainingH === 0 ? 100 : Math.max(10, Math.round(((neededH - remainingH) / Math.max(1, neededH)) * 100));
+
+  return {
+    id: bucket.id,
+    name: bucket.name,
+    baseRecoveryH: bucket.baseRecoveryH ?? 48,
+    suggestedExercises: bucket.suggestedExercises,
+    setsToday: dayBucketSets[d]?.get(bucket.id) ?? 0,
+    status,
+    remainingH,
+    neededH,
+    elapsedH,
+    recoveryPct,
+    sourceDayIdx,
+    sourceDayLabel: sourceDayIdx >= 0 ? DAY_LABELS[sourceDayIdx] : null,
+    sourceSets,
+    lastTrainedDayIdx,
+    lastTrainedDayLabel: lastTrainedDayIdx >= 0 ? DAY_LABELS[lastTrainedDayIdx] : null,
+    lastDaysAgo,
+    lastSets,
+    readyDayIndex,
+    readyDayLabel: DAY_LABELS[readyDayIndex],
+  };
+}
+
+export function computePlanRecovery(plan, exercisesMap, dayIndex = 0) {
+  const safeDay = Number.isInteger(dayIndex) && dayIndex >= 0 && dayIndex <= 6 ? dayIndex : 0;
+  const isStrength = plan?.goal === 'strength';
+  const available = HOME_EXERCISES[plan?.equipment];
+  const dayBucketSets = buildDayBucketSets(plan, exercisesMap);
+
+  const weekAlerts = [];
+  const dayHasAlert = [false, false, false, false, false, false, false];
+  let activeDays = 0;
+
+  for (let d = 0; d < 7; d++) {
+    const day = plan.days[d];
+    if (day?.isRest || !(day?.items?.length)) continue;
+    activeDays++;
+    for (const bucket of VOLUME_LANDMARKS) {
+      const setsToday = dayBucketSets[d].get(bucket.id) ?? 0;
+      const r = evalDayBucketReadiness(bucket, d, dayBucketSets, isStrength);
+      if (setsToday >= 3.5 && r.remainingH > 12) {
+        weekAlerts.push({
+          type: 'recovery',
+          severity: 'error',
+          dayIndex: d,
+          bucketId: bucket.id,
+          bucketName: bucket.name,
+          remainingH: r.remainingH,
+          readyDayLabel: r.readyDayLabel,
+          message: `${DAY_LABELS[d]}安排了「${bucket.name}」${setsToday.toFixed(1)} 组，但${r.sourceDayLabel}刚练过 ${r.sourceSets.toFixed(1)} 组，还需约 ${r.remainingH}h 恢复（建议${r.readyDayLabel}再练）`,
+        });
+        dayHasAlert[d] = true;
+      } else if (setsToday >= 5.0 && r.remainingH > 0 && r.remainingH <= 12) {
+        weekAlerts.push({
+          type: 'recovery',
+          severity: 'warn',
+          dayIndex: d,
+          bucketId: bucket.id,
+          bucketName: bucket.name,
+          remainingH: r.remainingH,
+          readyDayLabel: r.readyDayLabel,
+          message: `${DAY_LABELS[d]}「${bucket.name}」负荷较高（${setsToday.toFixed(1)} 组），距${r.sourceDayLabel}还差约 ${r.remainingH}h 满血恢复，可减量或推后`,
+        });
+        dayHasAlert[d] = true;
+      }
+      if (setsToday > 10.5) {
+        weekAlerts.push({
+          type: 'junk_volume',
+          severity: 'warn',
+          dayIndex: d,
+          bucketId: bucket.id,
+          bucketName: bucket.name,
+          remainingH: 0,
+          readyDayLabel: DAY_LABELS[d],
+          message: `${DAY_LABELS[d]}「${bucket.name}」单次达 ${setsToday.toFixed(1)} 组，超过单日推荐上限（8–10 组），建议拆分到其他训练日`,
+        });
+        dayHasAlert[d] = true;
+      }
+    }
+  }
+
+  if (activeDays === 7) {
+    weekAlerts.push({
+      type: 'no_rest',
+      severity: 'warn',
+      dayIndex: safeDay,
+      bucketId: null,
+      bucketName: '全局恢复',
+      remainingH: 0,
+      readyDayLabel: null,
+      message: '本周 7 天均安排了训练，缺乏完整休息日，建议至少保留 1–2 天主动恢复',
+    });
+  }
+
+  const buckets = VOLUME_LANDMARKS.map((bucket) => {
+    const entry = evalDayBucketReadiness(bucket, safeDay, dayBucketSets, isStrength);
+    entry.suggestedExercises = bucket.suggestedExercises.filter((id) => !available || available.has(id));
+    return entry;
+  });
+
+  const bucketStatusById = new Map();
+  const recoveryByBase = new Map();
+  for (const b of buckets) {
+    bucketStatusById.set(b.id, b);
+    const lm = VOLUME_LANDMARKS.find((x) => x.id === b.id);
+    if (!lm) continue;
+    for (const base of lm.bases) {
+      recoveryByBase.set(base, {
+        status: b.status,
+        remainingH: b.remainingH,
+        bucketId: b.id,
+      });
+    }
+  }
+
+  const dayAlerts = weekAlerts.filter((a) => a.dayIndex === safeDay && a.type !== 'no_rest');
+  const order = { fatigued: 0, caution: 1, ready: 2 };
+  const sortedBuckets = [...buckets].sort((a, b) => order[a.status] - order[b.status] || b.remainingH - a.remainingH);
+
+  return {
+    dayIndex: safeDay,
+    buckets: sortedBuckets,
+    bucketStatusById,
+    recoveryByBase,
+    weekAlerts,
+    dayAlerts,
+    dayHasAlert,
+  };
 }
 
 export function exportPlanJSON(plan) {

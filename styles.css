@@ -3275,6 +3275,220 @@ html, body {
   background: rgba(16, 185, 129, 0.24);
   color: #064e3b;
 }
+
+/* =====================================================================
+   v2.3: Muscle Recovery Readiness, Conflict Warnings & 3D Recovery Key
+   ===================================================================== */
+.lg-swatch.rec-ready { background: #10b981; }
+.lg-swatch.rec-caution { background: #f59e0b; }
+.lg-swatch.rec-fatigued { background: #ef4444; }
+
+.planner-subtabs-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.planner-subtabs-3 .planner-subtab {
+  padding: 6px 4px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.subtab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  margin-left: 3px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  vertical-align: middle;
+}
+
+.pws-day { position: relative; }
+.pws-day.has-alert { border-color: rgba(239, 68, 68, 0.58); }
+.pws-alert-dot {
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.5);
+}
+
+.planner-alert-box {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(127, 29, 29, 0.34);
+  border: 1px solid rgba(239, 68, 68, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.pab-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fca5a5;
+}
+.pab-item {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #fee2e2;
+}
+.pab-item.warn { color: #fde68a; }
+
+.planner-ok-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(6, 78, 59, 0.28);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  font-size: 11px;
+  font-weight: 600;
+  color: #a7f3d0;
+}
+
+.alert-jump-btn {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.alert-jump-btn:hover { background: rgba(239, 68, 68, 0.34); color: #fff; }
+.planner-ok-strip .alert-jump-btn {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+}
+
+.week-alert-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.week-alert-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(127, 29, 29, 0.26);
+  border-left: 3px solid #ef4444;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #fee2e2;
+}
+.week-alert-item.warn {
+  background: rgba(120, 53, 15, 0.26);
+  border-left-color: #f59e0b;
+  color: #fef3c7;
+}
+
+.rec-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(11, 16, 28, 0.58);
+  border: 1px solid rgba(148, 163, 184, 0.1);
+  cursor: pointer;
+}
+.rec-meta { font-size: 10.2px; color: var(--text-muted); }
+.rec-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.rec-badge.ready { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+.rec-badge.caution { background: rgba(245, 158, 11, 0.24); color: #fde68a; }
+.rec-badge.fatigued { background: rgba(239, 68, 68, 0.26); color: #fca5a5; }
+.rec-fill { height: 100%; border-radius: 99px; }
+.rec-fill.ready { background: #10b981; }
+.rec-fill.caution { background: #f59e0b; }
+.rec-fill.fatigued { background: #ef4444; }
+
+.qadd-rec-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 4px;
+  margin-right: 3px;
+  vertical-align: middle;
+}
+.qadd-rec-tag.ready { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+.qadd-rec-tag.caution { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+.qadd-rec-tag.fatigued { background: rgba(239, 68, 68, 0.24); color: #fca5a5; }
+
+/* Light Mode Overrides for Recovery UI */
+:root[data-theme="light"] .planner-alert-box {
+  background: rgba(254, 226, 226, 0.85);
+  border-color: rgba(220, 38, 38, 0.45);
+}
+:root[data-theme="light"] .pab-head { color: #b91c1c; }
+:root[data-theme="light"] .pab-item { color: #7f1d1d; }
+:root[data-theme="light"] .pab-item.warn { color: #92400e; }
+:root[data-theme="light"] .planner-ok-strip {
+  background: rgba(236, 253, 245, 0.92);
+  border-color: rgba(16, 185, 129, 0.42);
+  color: #065f46;
+}
+:root[data-theme="light"] .alert-jump-btn {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(220, 38, 38, 0.35);
+  color: #b91c1c;
+}
+:root[data-theme="light"] .planner-ok-strip .alert-jump-btn {
+  background: rgba(217, 119, 6, 0.14);
+  border-color: rgba(217, 119, 6, 0.35);
+  color: #92400e;
+}
+:root[data-theme="light"] .week-alert-item {
+  background: rgba(254, 226, 226, 0.72);
+  color: #7f1d1d;
+}
+:root[data-theme="light"] .week-alert-item.warn {
+  background: rgba(254, 243, 199, 0.78);
+  color: #78350f;
+}
+:root[data-theme="light"] .rec-row {
+  background: rgba(248, 250, 252, 0.96);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+:root[data-theme="light"] .rec-badge.ready,
+:root[data-theme="light"] .qadd-rec-tag.ready { background: rgba(16, 185, 129, 0.16); color: #047857; }
+:root[data-theme="light"] .rec-badge.caution,
+:root[data-theme="light"] .qadd-rec-tag.caution { background: rgba(217, 119, 6, 0.16); color: #b45309; }
+:root[data-theme="light"] .rec-badge.fatigued,
+:root[data-theme="light"] .qadd-rec-tag.fatigued { background: rgba(220, 38, 38, 0.15); color: #b91c1c; }
 :root[data-theme="light"] .pwa-modal-card {
   background: #ffffff;
   border-color: rgba(15, 23, 42, 0.14);

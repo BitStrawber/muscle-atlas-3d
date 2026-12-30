@@ -184,6 +184,7 @@ export class PaletteEngine {
       hoveredBase,        // string | null
       recruitByBase,      // Map<base, { role, weight }>
       volumeByBase,       // Map<base, { sets, status, bucketId }>
+      recoveryByBase,     // Map<base, { status, remainingH, bucketId }>
       phaseMode,          // 'static' | 'concentric' | 'eccentric' | 'isometric'
       pulse,              // 0..1 gentle contraction pulse
     } = opts;
@@ -234,7 +235,26 @@ export class PaletteEngine {
 
       const isHovered = hoveredBase && base === hoveredBase;
 
-      if (mode === 'planner' && volumeByBase) {
+      if (mode === 'planner' && recoveryByBase) {
+        const rec = recoveryByBase.get(base);
+        if (rec) {
+          let target = COLOR_VOL_OPT;
+          let glow = 0.18;
+          if (rec.status === 'caution') { target = COLOR_VOL_HIGH; glow = 0.26; }
+          else if (rec.status === 'fatigued') { target = COLOR_VOL_EXCESS; glow = 0.34; }
+          lerpRGB(tmp, volNone, target, isSelected ? 1.0 : 0.86);
+          if (isHovered) lerpRGB(tmp, tmp, [255, 255, 255], 0.28);
+          if (isSelected) glow += 0.16;
+          this._writeCell(this.albedoData, cell, tmp[0], tmp[1], tmp[2], 255, 0.62);
+          this._writeCell(this.emissiveData, cell, target[0] * glow, target[1] * glow, target[2] * glow, 255, 0.58);
+          continue;
+        }
+        if (isSelected) {
+          this._writeCell(this.albedoData, cell, 96, 125, 168, 255, 0.62);
+          this._writeCell(this.emissiveData, cell, 36, 72, 118, 255, 0.55);
+          continue;
+        }
+      } else if (mode === 'planner' && volumeByBase) {
         const vol = volumeByBase.get(base);
         if (vol && vol.status !== 'none') {
           let target = COLOR_VOL_LOW;

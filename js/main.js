@@ -28,6 +28,8 @@ import {
   VOLUME_LANDMARKS,
   generatePlan,
   computePlanVolume,
+  computePlanRecovery,
+  getBucketIdForBase,
   loadPlannerState,
   savePlannerState,
   createBlankPlan,
@@ -264,6 +266,18 @@ function getCurrentVolumeSummary() {
   return computePlanVolume(plan, RIGGED_EXERCISE_MAP, dayIdx);
 }
 
+function getCurrentRecoverySummary() {
+  const plan = getActivePlan();
+  if (!plan) return null;
+  return computePlanRecovery(plan, RIGGED_EXERCISE_MAP, state.activeDayIndex);
+}
+
+function getExerciseReadiness(ex, rec) {
+  if (!ex || !rec?.bucketStatusById) return null;
+  const bId = getBucketIdForBase(ex.primaryBase);
+  return bId ? rec.bucketStatusById.get(bId) || null : null;
+}
+
 function getActiveCoveredBy(grp, headBase) {
   if (!grp) return [];
   if (headBase) {
@@ -343,7 +357,14 @@ function setPinsVisible(visible, persist = true) {
 
 function renderLegend() {
   if (!dom.legendBody) return;
-  if (state.mode === 'planner') {
+  if (state.mode === 'planner' && state.plannerHeatmapScope === 'recovery') {
+    dom.legendBody.innerHTML = `
+      <div class="legend-item"><span class="lg-swatch rec-ready"></span>完全恢复 · 今日可练</div>
+      <div class="legend-item"><span class="lg-swatch rec-caution"></span>基本恢复 · 余 ≤12h（可轻练）</div>
+      <div class="legend-item"><span class="lg-swatch rec-fatigued"></span>恢复中 · 建议避开</div>
+      <div class="legend-item"><span class="lg-swatch vol-none"></span>辅助 / 未纳入统计</div>
+    `;
+  } else if (state.mode === 'planner') {
     dom.legendBody.innerHTML = `
       <div class="legend-item"><span class="lg-swatch vol-none"></span>0 组 · 未安排</div>
       <div class="legend-item"><span class="lg-swatch vol-low"></span>低于 MEV · 偏少</div>
@@ -827,7 +848,9 @@ function applyViewModeMaterials() {
 // --- Active Selection, Peeling & Recruitment Sets ---
 function getActiveSelectionInfo() {
   if (state.mode === 'planner') {
-    const vol = getCurrentVolumeSummary();
+    const isRecMode = state.plannerHeatmapScope === 'recovery';
+    const vol = isRecMode ? null : getCurrentVolumeSummary();
+    const rec = isRecMode ? getCurrentRecoverySummary() : null;
     const selectedBases = new Set();
     if (state.plannerSelectedBucketId) {
       const b = VOLUME_LANDMARKS.find((x) => x.id === state.plannerSelectedBucketId);
@@ -837,7 +860,8 @@ function getActiveSelectionInfo() {
     return {
       ex: null,
       recruitByBase: null,
-      volumeByBase: vol ? vol.volumeByBase : new Map(),
+      volumeByBase: vol ? vol.volumeByBase : null,
+      recoveryByBase: rec ? rec.recoveryByBase : null,
       selectedBases,
       siblingBases: new Set(),
       peeledBases,
@@ -912,6 +936,7 @@ function refreshPalette(pulse = 0) {
     hoveredBase: state.hoveredStructure ? state.hoveredStructure.base : null,
     recruitByBase: info.recruitByBase,
     volumeByBase: info.volumeByBase,
+    recoveryByBase: info.recoveryByBase || null,
     phaseMode: currentPhaseMode,
     pulse,
   });
@@ -1259,12 +1284,24 @@ function selectAnyStructure(struct) {
     const bucket = VOLUME_LANDMARKS.find((b) => b.bases.includes(struct.base));
     if (bucket) {
       state.plannerSelectedBucketId = state.plannerSelectedBucketId === bucket.id ? null : bucket.id;
-      state.plannerTab = 'volume';
-      const vol = getCurrentVolumeSummary();
-      const bInfo = vol?.buckets.find((x) => x.id === bucket.id);
-      if (bInfo) {
-        const sMap = { none: '未安排', low: '偏少', optimal: '黄金区', high: '高负荷', excess: '偏多' };
-        showAppNotice(`${bucket.name}：${bInfo.sets.toFixed(1)} 组（${sMap[bInfo.status] || bInfo.status}）`, 2200);
+      if (state.plannerHeatmapScope === 'recovery' || state.plannerTab === 'recovery') {
+        state.plannerTab = 'recovery';
+        const rec = getCurrentRecoverySummary();
+        const rb = rec?.bucketStatusById.get(bucket.id);
+        if (rb) {
+          const msg = rb.remainingH > 0
+            ? `${rb.name}：还需约 ${rb.remainingH}h 恢复（${rb.readyDayLabel}可练）`
+            : `${rb.name}：已完全恢复，今日可练`;
+          showAppNotice(msg, 2400);
+        }
+      } else {
+        state.plannerTab = 'volume';
+        const vol = getCurrentVolumeSummary();
+        const bInfo = vol?.buckets.find((x) => x.id === bucket.id);
+        if (bInfo) {
+          const sMap = { none: '未安排', low: '偏少', optimal: '黄金区', high: '高负荷', excess: '偏多' };
+          showAppNotice(`${bucket.name}：${bInfo.sets.toFixed(1)} 组（${sMap[bInfo.status] || bInfo.status}）`, 2200);
+        }
       }
       refreshPalette(0);
       renderInspector();
@@ -1299,6 +1336,7 @@ function selectAnyStructure(struct) {
 function renderPlannerLeft() {
   const plan = getActivePlan();
   const day = plan?.days[state.activeDayIndex];
+  const rec = getCurrentRecoverySummary();
   const dayLabel = day ? `${DAY_LABELS[state.activeDayIndex]}（${escapeHtml(day.title)}）` : DAY_LABELS[state.activeDayIndex];
   const countInDay = {};
   if (day) {
@@ -1329,15 +1367,23 @@ function renderPlannerLeft() {
           const prim = FITNESS_MUSCLE_MAP[ex.primaryMuscleGroup];
           const primZh = getShortMuscleZh(ex.primaryBase);
           const cnt = countInDay[ex.id] || 0;
+          const rInfo = getExerciseReadiness(ex, rec);
+          const recTag = rInfo
+            ? rInfo.status === 'fatigued'
+              ? `<span class="qadd-rec-tag fatigued">需休${rInfo.remainingH}h</span>`
+              : rInfo.status === 'caution'
+              ? `<span class="qadd-rec-tag caution">余${rInfo.remainingH}h</span>`
+              : `<span class="qadd-rec-tag ready">可练</span>`
+            : '';
           return `
             <div class="qadd-card ${cnt > 0 ? 'in-day' : ''}">
               <div class="qadd-info">
                 <div class="qadd-title-row">
                   <span class="cat-dot" style="background:${prim ? prim.accentHex : '#10b981'}"></span>
                   <span>${escapeHtml(ex.name)}</span>
-                  ${cnt > 0 ? `<span class="qadd-count">已加 ×${cnt}</span>` : ''}
+                  ${cnt > 0 ? `<span class="qadd-count">已加×${cnt}</span>` : ''}
                 </div>
-                <div class="qadd-sub">${escapeHtml(primZh)} · ${escapeHtml(ex.equipmentLabel)}</div>
+                <div class="qadd-sub">${recTag} ${escapeHtml(primZh)} · ${escapeHtml(ex.equipmentLabel)}</div>
               </div>
               <div class="qadd-actions">
                 <button type="button" class="qadd-3d-btn" data-qadd-preview="${ex.id}" title="在 3D 视图预览标准动作">3D</button>
@@ -1496,7 +1542,12 @@ function renderPlannerInspector() {
   if (!plan) return '';
   const day = plan.days[state.activeDayIndex] || plan.days[0];
   const vol = getCurrentVolumeSummary();
-  const scopeLabel = state.plannerHeatmapScope === 'day' ? `${DAY_LABELS[state.activeDayIndex]}肌群` : '本周总容量';
+  const rec = getCurrentRecoverySummary();
+  const scopeLabel = state.plannerHeatmapScope === 'recovery'
+    ? `${DAY_LABELS[state.activeDayIndex]}恢复状态`
+    : state.plannerHeatmapScope === 'day'
+    ? `${DAY_LABELS[state.activeDayIndex]}肌群`
+    : '本周总容量';
   dom.activeContextText.textContent = `${escapeHtml(plan.name)} · ${scopeLabel}热力图`;
 
   const planOpts = state.plannerState.plans
@@ -1509,9 +1560,11 @@ function renderPlannerInspector() {
       const done = d.items.reduce((s, it) => s + (it.completedSets ? it.completedSets.length : 0), 0);
       const isDone = total > 0 && done >= total;
       const isRest = d.isRest || total === 0;
-      const metaText = isRest ? '休' : isDone ? '✓ 完' : `${total}组`;
+      const hasAlert = Boolean(rec?.dayHasAlert?.[idx]);
+      const metaText = isRest ? '休' : isDone ? '✓完' : `${total}组`;
       return `
-        <button type="button" class="pws-day ${idx === state.activeDayIndex ? 'active' : ''} ${isDone ? 'done' : ''} ${isRest ? 'rest' : ''}" data-plan-day="${idx}" title="${DAY_LABELS[idx]} · ${escapeHtml(d.title)}">
+        <button type="button" class="pws-day ${idx === state.activeDayIndex ? 'active' : ''} ${isDone ? 'done' : ''} ${isRest ? 'rest' : ''} ${hasAlert ? 'has-alert' : ''}" data-plan-day="${idx}" title="${DAY_LABELS[idx]} · ${escapeHtml(d.title)}${hasAlert ? '（存在恢复/负荷冲突提醒）' : ''}">
+          ${hasAlert ? '<span class="pws-alert-dot" aria-hidden="true">!</span>' : ''}
           <span class="pws-label">${dayShort[idx]}</span>
           <span class="pws-meta">${metaText}</span>
         </button>`;
@@ -1636,11 +1689,89 @@ function renderPlannerInspector() {
         .join('')
     : '';
 
-  const tabBody = state.plannerTab === 'volume'
+  const alertBanner = rec && rec.dayAlerts.length > 0
+    ? `<div class="planner-alert-box">
+        <div class="pab-head">
+          <span>⚠️ 恢复与负荷提醒（${rec.dayAlerts.length}）</span>
+          <button type="button" class="alert-jump-btn" data-planner-tab="recovery">恢复时间表 →</button>
+        </div>
+        ${rec.dayAlerts.map((a) => `<div class="pab-item ${a.severity}">• ${escapeHtml(a.message)}</div>`).join('')}
+      </div>`
+    : !day.isRest && day.items.length > 0
+    ? `<div class="planner-ok-strip">
+        <span>✓ 恢复节奏合理 · 今日肌群均已就绪</span>
+        ${rec && rec.weekAlerts.length > 0 ? `<button type="button" class="alert-jump-btn" data-planner-tab="recovery">全周有 ${rec.weekAlerts.length} 项提醒</button>` : ''}
+      </div>`
+    : '';
+
+  const recRows = rec
+    ? rec.buckets
+        .map((b) => {
+          const active = state.plannerSelectedBucketId === b.id ? 'style="outline:1px solid #10b981"' : '';
+          const badgeLabel = b.status === 'fatigued' ? `还需 ${b.remainingH}h` : b.status === 'caution' ? `余 ${b.remainingH}h` : '可训练';
+          const contextText = b.status !== 'ready'
+            ? `${b.sourceDayLabel}练 ${b.sourceSets.toFixed(1)} 组 · 需 ${b.neededH}h · 建议${b.readyDayLabel}练`
+            : b.lastTrainedDayLabel
+            ? `距${b.lastTrainedDayLabel}已过 ${b.elapsedH}h · 基准周期 ${b.baseRecoveryH}h`
+            : `本周暂未高负荷刺激 · 基准周期 ${b.baseRecoveryH}h`;
+          const quickPicks = b.status === 'ready' && b.suggestedExercises?.length
+            ? `<div class="gap-chip-row">${b.suggestedExercises.slice(0, 2).map((eid) => {
+                const ex = RIGGED_EXERCISE_MAP[eid];
+                return ex ? `<button type="button" class="gap-add-btn" data-quick-add="${eid}">＋ ${escapeHtml(ex.name)}</button>` : '';
+              }).join('')}</div>`
+            : '';
+          return `
+            <div class="rec-row" data-bucket-id="${b.id}" ${active}>
+              <div class="vol-top">
+                <span><strong>${escapeHtml(b.name)}</strong> <span style="color:var(--text-muted)">${b.setsToday > 0 ? `今日${b.setsToday.toFixed(1)}组` : `周期${b.baseRecoveryH}h`}</span></span>
+                <span class="rec-badge ${b.status}">${badgeLabel}</span>
+              </div>
+              <div class="rec-meta">${escapeHtml(contextText)}</div>
+              <div class="vol-track"><div class="rec-fill ${b.status}" style="width:${b.recoveryPct}%"></div></div>
+              ${quickPicks}
+            </div>`;
+        })
+        .join('')
+    : '';
+
+  const weekAlertCard = rec && rec.weekAlerts.length > 0
+    ? `<div class="planner-card">
+        <div class="planner-card-title">
+          <span>⚠️ 本周排期冲突与风险</span>
+          <span style="color:#f87171">${rec.weekAlerts.length} 项</span>
+        </div>
+        <div class="week-alert-list">
+          ${rec.weekAlerts.map((a) => `
+            <div class="week-alert-item ${a.severity}">
+              <span>${escapeHtml(a.message)}</span>
+              ${a.type !== 'no_rest' ? `<button type="button" class="alert-jump-btn" data-jump-alert-day="${a.dayIndex}">去${DAY_LABELS[a.dayIndex]}</button>` : ''}
+            </div>`).join('')}
+        </div>
+      </div>`
+    : `<div class="planner-ok-strip"><span>✓ 本周全部训练日恢复间隔合理，无背靠背撞车！</span></div>`;
+
+  const tabBody = state.plannerTab === 'recovery'
+    ? `<div class="planner-card">
+        <div class="planner-btn-row">
+          <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'recovery' ? 'active' : ''}" data-hm-scope="recovery">3D 今日恢复</button>
+          <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'week' ? 'active' : ''}" data-hm-scope="week">3D 本周容量</button>
+          <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'day' ? 'active' : ''}" data-hm-scope="day">3D 今日肌群</button>
+        </div>
+      </div>
+      ${weekAlertCard}
+      <div class="planner-card">
+        <div class="planner-card-title">
+          <span>${DAY_LABELS[state.activeDayIndex]}各肌群恢复状态</span>
+          <span style="color:var(--text-muted)">点 3D 联动</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">${recRows}</div>
+      </div>`
+    : state.plannerTab === 'volume'
     ? `<div class="planner-card">
         <div class="planner-btn-row">
           <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'week' ? 'active' : ''}" data-hm-scope="week">3D 本周总容量</button>
           <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'day' ? 'active' : ''}" data-hm-scope="day">3D 今日肌群</button>
+          <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'recovery' ? 'active' : ''}" data-hm-scope="recovery">3D 今日恢复</button>
         </div>
         <div class="planner-card-title">
           <span>${state.plannerHeatmapScope === 'day' ? '今日肌群有效组数' : '周容量平衡（RP MEV–MAV–MRV）'}</span>
@@ -1662,7 +1793,10 @@ function renderPlannerInspector() {
           <div class="psb-track"><div class="psb-fill" style="width:${pctDay}%"></div></div>
         </div>` : ''}
       </div>
+      ${alertBanner}
       ${itemsHtml}`;
+
+  const alertCountBadge = rec && rec.weekAlerts.length > 0 ? `<span class="subtab-badge">${rec.weekAlerts.length}</span>` : '';
 
   return `
     <div class="planner-right-wrap">
@@ -1675,9 +1809,10 @@ function renderPlannerInspector() {
         </div>
         ${manageDrawer}
         <div class="planner-week-strip">${weekStrip}</div>
-        <div class="planner-subtabs">
-          <button type="button" class="planner-subtab ${state.plannerTab === 'workout' ? 'active' : ''}" data-planner-tab="workout">📋 当日训练 (${day.items.length})</button>
-          <button type="button" class="planner-subtab ${state.plannerTab === 'volume' ? 'active' : ''}" data-planner-tab="volume">📊 容量平衡</button>
+        <div class="planner-subtabs planner-subtabs-3">
+          <button type="button" class="planner-subtab ${state.plannerTab === 'workout' ? 'active' : ''}" data-planner-tab="workout">📋 训练(${day.items.length})</button>
+          <button type="button" class="planner-subtab ${state.plannerTab === 'recovery' ? 'active' : ''}" data-planner-tab="recovery">🔋 恢复${alertCountBadge}</button>
+          <button type="button" class="planner-subtab ${state.plannerTab === 'volume' ? 'active' : ''}" data-planner-tab="volume">📊 容量</button>
         </div>
       </div>
       ${tabBody}
@@ -2265,7 +2400,12 @@ function bindEvents() {
         renderCatalog();
         renderInspector();
         const ex = RIGGED_EXERCISE_MAP[eid];
-        showAppNotice(`✓ 已将「${ex ? ex.name : eid}」加入${DAY_LABELS[state.activeDayIndex]}`, 2000);
+        const rInfo = getExerciseReadiness(ex, getCurrentRecoverySummary());
+        if (rInfo && rInfo.status === 'fatigued') {
+          showAppNotice(`⚠️ 已加入「${ex ? ex.name : eid}」，但${rInfo.name}还需约 ${rInfo.remainingH}h 恢复（建议${rInfo.readyDayLabel}）`, 3800);
+        } else {
+          showAppNotice(`✓ 已将「${ex ? ex.name : eid}」加入${DAY_LABELS[state.activeDayIndex]}`, 2000);
+        }
       }
       return;
     }
@@ -2339,11 +2479,20 @@ function bindEvents() {
       if (!q) return true;
       return ex.name.toLowerCase().includes(q) || ex.enName.toLowerCase().includes(q) || ex.equipmentLabel.toLowerCase().includes(q);
     });
+    const rec = getCurrentRecoverySummary();
     dom.pickerExerciseList.innerHTML = list
       .map((ex) => {
         const cnt = inDay[ex.id] || 0;
+        const rInfo = getExerciseReadiness(ex, rec);
+        const recTag = rInfo
+          ? rInfo.status === 'fatigued'
+            ? `<span class="qadd-rec-tag fatigued">需休${rInfo.remainingH}h</span>`
+            : rInfo.status === 'caution'
+            ? `<span class="qadd-rec-tag caution">余${rInfo.remainingH}h</span>`
+            : `<span class="qadd-rec-tag ready">可练</span>`
+          : '';
         return `<button type="button" class="picker-item ${cnt > 0 ? 'added' : ''}" data-pick-ex="${ex.id}">
-          <div><div><strong>${escapeHtml(ex.name)}</strong></div><div class="picker-item-sub">${escapeHtml(ex.type)} · ${escapeHtml(ex.equipmentLabel)}</div></div>
+          <div><div><strong>${escapeHtml(ex.name)}</strong> ${recTag}</div><div class="picker-item-sub">${escapeHtml(ex.type)} · ${escapeHtml(ex.equipmentLabel)}</div></div>
           <span class="picker-item-add">${cnt > 0 ? `✓ 已加 (${cnt})` : '＋ 添加'}</span>
         </button>`;
       })
@@ -2577,6 +2726,23 @@ function bindEvents() {
     const pTab = e.target.closest('[data-planner-tab]');
     if (pTab) {
       state.plannerTab = pTab.dataset.plannerTab;
+      if (state.plannerTab === 'recovery') {
+        state.plannerHeatmapScope = 'recovery';
+      } else if (state.plannerTab === 'volume' && state.plannerHeatmapScope === 'recovery') {
+        state.plannerHeatmapScope = 'week';
+      }
+      renderLegend();
+      refreshPalette(0);
+      renderInspector();
+      return;
+    }
+    const jumpDayBtn = e.target.closest('[data-jump-alert-day]');
+    if (jumpDayBtn) {
+      state.activeDayIndex = Number(jumpDayBtn.dataset.jumpAlertDay) || 0;
+      state.plannerSelectedBucketId = null;
+      state.plannerTab = 'workout';
+      refreshPalette(0);
+      renderCatalog();
       renderInspector();
       return;
     }
@@ -2715,6 +2881,7 @@ function bindEvents() {
     const hmScope = e.target.closest('[data-hm-scope]');
     if (hmScope) {
       state.plannerHeatmapScope = hmScope.dataset.hmScope;
+      renderLegend();
       refreshPalette(0);
       renderInspector();
       return;
@@ -2788,7 +2955,12 @@ function bindEvents() {
         renderCatalog();
         renderInspector();
         const ex = RIGGED_EXERCISE_MAP[eid];
-        showAppNotice(`✓ 已将「${ex ? ex.name : eid}」加入${DAY_LABELS[state.activeDayIndex]}`, 2000);
+        const rInfo = getExerciseReadiness(ex, getCurrentRecoverySummary());
+        if (rInfo && rInfo.status === 'fatigued') {
+          showAppNotice(`⚠️ 已加入「${ex ? ex.name : eid}」，但${rInfo.name}还需约 ${rInfo.remainingH}h 恢复（建议${rInfo.readyDayLabel}）`, 3800);
+        } else {
+          showAppNotice(`✓ 已将「${ex ? ex.name : eid}」加入${DAY_LABELS[state.activeDayIndex]}`, 2000);
+        }
       }
       return;
     }
