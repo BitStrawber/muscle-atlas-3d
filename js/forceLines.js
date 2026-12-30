@@ -1,23 +1,67 @@
-// KineAtlas 3D — Zero-GC Pooled, Skin-Tight, High-Contrast 3D Muscle Force-Line Engine
-// Key upgrades:
+// Muscle Atlas 3D — Zero-GC Pooled, Surface-Conforming Dual-Pass 3D Muscle Force-Line Engine
+// Key upgrades (v2.1):
 //  1) ZERO per-frame geometry or material allocation (fixed pool updated in-place!)
-//  2) Skin-tight surface hugging (16 stations + 3.5mm normal lift + polygonOffset -4!)
-//  3) Clutter-free: 1 razor-sharp laser trajectory per muscle head (2 only on mega-wide lats)
-//  4) Complementary high-contrast colors against crimson muscle:
-//     - Concentric / Static: Electric Cyan-White (#06b6d4 -> #ffffff, dart #67e8f9)
-//     - Eccentric Control:   Electric Violet-Magenta (#a855f7 -> #ffffff, dart #f0abfc)
-//     - Resultant Vector:    Neon Mint-Lime (#34d399)
-//  5) poseDirty optimization: static Anatomy Mode skips all skinning & tube rebuilds!
+//  2) True skin-tight surface hugging: per-vertex local outward axis, cylindrical wrap parameterization
+//     for torso corset/oblique muscles, outer-normal filtering & post-Laplacian anti-clip clamping!
+//  3) Dual-pass occlusion-safe rendering: solid comet stream in front + crisp dashed translucent
+//     continuation behind neighboring muscles (ZERO abrupt vanishing!)
+//  4) Balanced multi-strand profiles (1/2/3 lines for complex fan/wrap muscles, uncluttered!)
+//  5) Detached green resultant vector removed — pure focus on anatomical trajectory readability!
 
 import * as THREE from 'three';
 import { BASE_PULL_DIR } from './fitnessCatalog.js';
 
 const CELLS = 512;
-const STATION_COUNT = 16;
-const TUBE_SEGMENTS = 32;
+const STATION_COUNT = 20;
+const TUBE_SEGMENTS = 40;
 const TUBE_RADIAL = 6;
-const MAX_STRAND_SLOTS = 18;
-const MAX_DART_SLOTS = 36;
+const MAX_STRAND_SLOTS = 28;
+const MAX_DART_SLOTS = 56;
+
+const WRAP_TORSO_BASES = new Set([
+  'transversus_abdominis',
+  'external_oblique',
+  'internal_oblique',
+  'serratus_anterior',
+]);
+
+// Balanced anatomical strand profiles: { solo, group, mode: 'fan' | 'parallel' }
+const STRAND_PROFILE = {
+  // 3-strand broad / fan / wrapping muscles
+  latissimus_dorsi: { solo: 3, group: 3, mode: 'fan' },
+  gluteus_maximus: { solo: 3, group: 3, mode: 'parallel' },
+  transversus_abdominis: { solo: 3, group: 3, mode: 'parallel' },
+  external_oblique: { solo: 3, group: 2, mode: 'parallel' },
+  serratus_anterior: { solo: 3, group: 3, mode: 'parallel' },
+  pectoralis_major_sternocostal: { solo: 3, group: 2, mode: 'fan' },
+  // 2-strand medium-broad converging muscles (1 per head in multi-head group view)
+  deltoid_anterior: { solo: 2, group: 1, mode: 'fan' },
+  deltoid_lateral: { solo: 2, group: 1, mode: 'fan' },
+  deltoid_posterior: { solo: 2, group: 1, mode: 'fan' },
+  pectoralis_major_clavicular: { solo: 2, group: 1, mode: 'fan' },
+  pectoralis_major_abdominal: { solo: 2, group: 1, mode: 'fan' },
+  trapezius_upper: { solo: 2, group: 1, mode: 'fan' },
+  trapezius_middle: { solo: 2, group: 1, mode: 'fan' },
+  trapezius_lower: { solo: 2, group: 1, mode: 'fan' },
+  gluteus_medius: { solo: 2, group: 1, mode: 'fan' },
+  infraspinatus: { solo: 2, group: 1, mode: 'fan' },
+  subscapularis: { solo: 2, group: 1, mode: 'fan' },
+  pectoralis_minor: { solo: 2, group: 1, mode: 'fan' },
+  adductor_magnus: { solo: 2, group: 1, mode: 'fan' },
+  vastus_lateralis: { solo: 2, group: 1, mode: 'fan' },
+  vastus_medialis: { solo: 2, group: 1, mode: 'fan' },
+  // 2-strand parallel sheet/strap muscles
+  internal_oblique: { solo: 2, group: 1, mode: 'parallel' },
+  rectus_abdominis: { solo: 2, group: 1, mode: 'parallel' },
+  erector_spinae: { solo: 2, group: 1, mode: 'parallel' },
+  rhomboids: { solo: 2, group: 1, mode: 'parallel' },
+  quadratus_lumborum: { solo: 2, group: 1, mode: 'parallel' },
+  deep_spinal_muscles: { solo: 2, group: 1, mode: 'parallel' },
+  intercostals: { solo: 2, group: 1, mode: 'parallel' },
+  soleus: { solo: 2, group: 1, mode: 'parallel' },
+};
+
+const DEFAULT_PROFILE = { solo: 1, group: 1, mode: 'parallel' };
 
 // Precomputed tube index buffer (shared identically by every pooled strand slot!)
 function createSharedTubeIndices() {
@@ -101,6 +145,60 @@ const STREAM_FS = `
   }
 `;
 
+// Occluded-segment dashed X-ray continuation shader (renders cleanly where GreaterDepth fails!)
+const GHOST_FS = `
+  uniform vec3 uBaseColor;
+  uniform float uTime;
+  uniform float uFlowDir;
+  uniform float uOpacity;
+  uniform float uSpeed;
+  varying vec2 vUv;
+
+  void main() {
+    float dashPhase = fract(vUv.x * 14.0 - uTime * uSpeed * uFlowDir * 1.4);
+    float dash = smoothstep(0.38, 0.44, dashPhase) * (1.0 - smoothstep(0.92, 0.98, dashPhase));
+    float endFade = smoothstep(0.0, 0.05, vUv.x) * smoothstep(1.0, 0.95, vUv.x);
+    float alpha = uOpacity * dash * endFade;
+    if (alpha < 0.02) discard;
+    gl_FragColor = vec4(uBaseColor, alpha);
+  }
+`;
+
+// Compute per-vertex outward radial direction away from the local skeleton/body centerline
+function computeLocalOutward(x, y, z, base, sideSign, outVec) {
+  let coreX = 0;
+  let coreZ = 0.088;
+  const isArm =
+    Math.abs(x) > 0.155 &&
+    y > 0.62 &&
+    y < 1.38 &&
+    !base.includes('pectoralis') &&
+    !base.includes('latissimus') &&
+    !base.includes('serratus') &&
+    !base.includes('trapezius') &&
+    !base.includes('intercostals');
+  const isLeg = y <= 0.73 && !base.includes('pelvic_floor');
+
+  if (isArm) {
+    const tArm = Math.max(0, Math.min(1, (1.315 - y) / (1.315 - 0.81)));
+    coreX = sideSign * (0.161 + tArm * (0.248 - 0.161));
+    coreZ = tArm < 0.5 ? 0.075 - tArm * 0.02 : 0.065 + (tArm - 0.5) * 0.104;
+  } else if (isLeg) {
+    const tLeg = Math.max(0, Math.min(1, (0.811 - y) / 0.821));
+    coreX = sideSign * (0.087 - tLeg * 0.017);
+    coreZ = 0.079 - tLeg * 0.005;
+  }
+
+  outVec.set(x - coreX, 0, z - coreZ);
+  if (base.includes('trapezius_upper') || base.includes('supraspinatus') || base === 'deltoid_lateral') {
+    outVec.y = 0.06;
+  } else if (base === 'pelvic_floor') {
+    outVec.y = -0.08;
+  }
+  if (outVec.lengthSq() < 1e-6) outVec.set(sideSign * 0.3, 0, 1);
+  return outVec.normalize();
+}
+
 function computeRestPCA(positions, indices, centroid) {
   let c00 = 0, c01 = 0, c02 = 0, c11 = 0, c12 = 0, c22 = 0;
   for (let i = 0; i < indices.length; i++) {
@@ -154,6 +252,7 @@ export class ForceLineEngine {
       opacity: 0.94,
       depthWrite: false,
       depthTest: true,
+      depthFunc: THREE.LessEqualDepth,
       polygonOffset: true,
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -4,
@@ -164,6 +263,7 @@ export class ForceLineEngine {
       opacity: 0.80,
       depthWrite: false,
       depthTest: true,
+      depthFunc: THREE.LessEqualDepth,
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3,
@@ -185,9 +285,27 @@ export class ForceLineEngine {
         transparent: true,
         depthWrite: false,
         depthTest: true,
+        depthFunc: THREE.LessEqualDepth,
         polygonOffset: true,
         polygonOffsetFactor: -4,
         polygonOffsetUnits: -4,
+      });
+
+    const makeGhostMat = (baseHex, opacity, speed, flowDir) =>
+      new THREE.ShaderMaterial({
+        vertexShader: STREAM_VS,
+        fragmentShader: GHOST_FS,
+        uniforms: {
+          uBaseColor: { value: new THREE.Color(baseHex) },
+          uTime: { value: 0 },
+          uFlowDir: { value: flowDir },
+          uOpacity: { value: opacity },
+          uSpeed: { value: speed },
+        },
+        transparent: true,
+        depthWrite: false,
+        depthTest: true,
+        depthFunc: THREE.GreaterDepth,
       });
 
     // Complementary Cyan-White vs crimson muscle!
@@ -195,26 +313,31 @@ export class ForceLineEngine {
     this.matStreamEccentric = makeStreamMat(0xa855f7, 0xffffff, 0.98, 2.0, 0.95, 1.0);
     this.matStreamSecondary = makeStreamMat(0x38bdf8, 0xe0f2fe, 0.72, 1.5, 0.80, -1.0);
 
-    this.matDartConcentric = new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 1.0, depthWrite: false, depthTest: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
-    this.matDartEccentric = new THREE.MeshBasicMaterial({ color: 0xf0abfc, transparent: true, opacity: 1.0, depthWrite: false, depthTest: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
-    this.matDartSecondary = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.90, depthWrite: false, depthTest: true, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+    // Occluded dashed continuation materials (visible behind neighboring muscles)
+    this.matGhostConcentric = makeGhostMat(0x22d3ee, 0.36, 0.95, -1.0);
+    this.matGhostEccentric = makeGhostMat(0xc084fc, 0.38, 0.95, 1.0);
+    this.matGhostSecondary = makeGhostMat(0x7dd3fc, 0.22, 0.80, -1.0);
 
-    this.matOrigin = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 1.0, depthWrite: false, depthTest: true });
-    this.matInsert = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 1.0, depthWrite: false, depthTest: true });
-    this.matVecConcentric = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 1.0, depthWrite: false, depthTest: true });
-    this.matVecEccentric = new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 1.0, depthWrite: false, depthTest: true });
+    this.matDartConcentric = new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 1.0, depthWrite: false, depthTest: true, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+    this.matDartEccentric = new THREE.MeshBasicMaterial({ color: 0xf0abfc, transparent: true, opacity: 1.0, depthWrite: false, depthTest: true, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+    this.matDartSecondary = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.90, depthWrite: false, depthTest: true, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+
+    this.matOrigin = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 1.0, depthWrite: false, depthTest: true, depthFunc: THREE.LessEqualDepth });
+    this.matInsert = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 1.0, depthWrite: false, depthTest: true, depthFunc: THREE.LessEqualDepth });
     this.matResist = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.96, depthWrite: false, depthTest: true });
 
     // --- Pre-allocated Reusable Geometry Pool (Zero GC!) ---
     this.strandSlots = [];
     const vertCount = (TUBE_SEGMENTS + 1) * (TUBE_RADIAL + 1);
     for (let i = 0; i < MAX_STRAND_SLOTS; i++) {
-      const makeTubeMesh = (mat, renderOrder) => {
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertCount * 3), 3).setUsage(THREE.DynamicDrawUsage));
-        geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertCount * 3), 3).setUsage(THREE.DynamicDrawUsage));
-        geo.setAttribute('uv', new THREE.BufferAttribute(SHARED_TUBE_UVS, 2));
-        geo.setIndex(new THREE.BufferAttribute(SHARED_TUBE_INDICES, 1));
+      const makeTubeMesh = (mat, renderOrder, sharedGeo = null) => {
+        const geo = sharedGeo || new THREE.BufferGeometry();
+        if (!sharedGeo) {
+          geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertCount * 3), 3).setUsage(THREE.DynamicDrawUsage));
+          geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertCount * 3), 3).setUsage(THREE.DynamicDrawUsage));
+          geo.setAttribute('uv', new THREE.BufferAttribute(SHARED_TUBE_UVS, 2));
+          geo.setIndex(new THREE.BufferAttribute(SHARED_TUBE_INDICES, 1));
+        }
         const mesh = new THREE.Mesh(geo, mat);
         mesh.frustumCulled = false;
         mesh.visible = false;
@@ -222,14 +345,18 @@ export class ForceLineEngine {
         this.group.add(mesh);
         return mesh;
       };
+      const casingMesh = makeTubeMesh(this.matCasing, 9);
+      const coreMesh = makeTubeMesh(this.matStreamConcentric, 10);
+      const ghostMesh = makeTubeMesh(this.matGhostConcentric, 8, coreMesh.geometry);
       this.strandSlots.push({
-        casingMesh: makeTubeMesh(this.matCasing, 9),
-        coreMesh: makeTubeMesh(this.matStreamConcentric, 10),
+        casingMesh,
+        coreMesh,
+        ghostMesh,
         curve: null,
         flowDir: -1.0,
         speed: 0.95,
         freq: 2.0,
-        dartCount: 2,
+        dartCount: 1,
         dartScale: 1.0,
         dartMat: this.matDartConcentric,
         isPrimary: true,
@@ -237,9 +364,9 @@ export class ForceLineEngine {
       });
     }
 
-    // Reusable outlined dart arrowheads pool
-    const coneGeo = createArrowheadGeometry(0.0058, 0.022);
-    const coneOutlineGeo = createArrowheadGeometry(0.0074, 0.0255);
+    // Reusable sleek outlined dart arrowheads pool
+    const coneGeo = createArrowheadGeometry(0.0050, 0.0195);
+    const coneOutlineGeo = createArrowheadGeometry(0.0065, 0.0225);
     this.dartPool = [];
     for (let i = 0; i < MAX_DART_SLOTS; i++) {
       const grp = new THREE.Group();
@@ -255,18 +382,17 @@ export class ForceLineEngine {
 
     // Reusable Origin & Insertion markers
     this.originMarker = this._makeMarker(
-      new THREE.SphereGeometry(0.0082, 14, 10),
-      new THREE.SphereGeometry(0.0106, 12, 8),
+      new THREE.SphereGeometry(0.0076, 14, 10),
+      new THREE.SphereGeometry(0.0100, 12, 8),
       this.matOrigin
     );
     this.insertMarker = this._makeMarker(
-      new THREE.OctahedronGeometry(0.0098, 0),
-      new THREE.OctahedronGeometry(0.0124, 0),
+      new THREE.OctahedronGeometry(0.0090, 0),
+      new THREE.OctahedronGeometry(0.0116, 0),
       this.matInsert
     );
 
-    // Reusable Resultant Pull Vector Arrow & Resistance Vector Arrow
-    this.resultantArrow = this._makeVectorArrow(this.matVecConcentric, 15);
+    // External Load / Resistance Vector Arrow (Movement Mode only; green resultant arrow removed!)
     this.resistArrow = this._makeVectorArrow(this.matResist, 15);
 
     // Scratch math objects (zero allocations per frame)
@@ -445,37 +571,14 @@ export class ForceLineEngine {
 
     // True anatomical outward radial direction away from the body/limb skeleton centerline
     const sideSign = centroid.x >= 0 ? 1 : -1;
-    let coreX = 0;
-    let coreZ = 0.088;
-    const isArm =
-      Math.abs(centroid.x) > 0.155 &&
-      centroid.y > 0.62 &&
-      centroid.y < 1.38 &&
-      !struct.base.includes('pectoralis') &&
-      !struct.base.includes('latissimus') &&
-      !struct.base.includes('serratus') &&
-      !struct.base.includes('trapezius');
-    const isLeg = centroid.y <= 0.73;
+    const base = struct.base;
+    const isWrapTorso = WRAP_TORSO_BASES.has(base);
+    const profile = STRAND_PROFILE[base] || DEFAULT_PROFILE;
 
-    if (isArm) {
-      const tArm = Math.max(0, Math.min(1, (1.315 - centroid.y) / (1.315 - 0.81)));
-      coreX = sideSign * (0.161 + tArm * (0.248 - 0.161));
-      coreZ = tArm < 0.5 ? 0.075 - tArm * 0.02 : 0.065 + (tArm - 0.5) * 0.104;
-    } else if (isLeg) {
-      const tLeg = Math.max(0, Math.min(1, (0.811 - centroid.y) / 0.821));
-      coreX = sideSign * (0.087 - tLeg * 0.017);
-      coreZ = 0.079 - tLeg * 0.005;
-    }
-
-    const outAvg = new THREE.Vector3(centroid.x - coreX, 0, centroid.z - coreZ);
-    if (struct.base.includes('trapezius_upper') || struct.base.includes('supraspinatus')) {
-      outAvg.y += 0.06;
-    }
-    if (outAvg.lengthSq() < 1e-5) outAvg.set(sideSign * 0.3, 0, 1);
-    outAvg.normalize();
+    const outAvg = computeLocalOutward(centroid.x, centroid.y, centroid.z, base, sideSign, new THREE.Vector3());
 
     let axisT;
-    const hint = BASE_PULL_DIR[struct.base];
+    const hint = BASE_PULL_DIR[base];
     if (hint) {
       const sSign = struct.side === 'right' ? -1 : 1;
       axisT = new THREE.Vector3(hint[0] * sSign, hint[1], hint[2]).normalize();
@@ -495,27 +598,85 @@ export class ForceLineEngine {
     const projT = new Float32Array(verts.length);
     const projW = new Float32Array(verts.length);
     const projO = new Float32Array(verts.length);
+    const tmpOut = new THREE.Vector3();
 
-    for (let i = 0; i < verts.length; i++) {
-      const k = verts[i] * 3;
-      const dx = posArr[k] - centroid.x;
-      const dy = posArr[k + 1] - centroid.y;
-      const dz = posArr[k + 2] - centroid.z;
-      const t = dx * axisT.x + dy * axisT.y + dz * axisT.z;
-      const w = dx * axisW.x + dy * axisW.y + dz * axisW.z;
-      const o = dx * axisOut.x + dy * axisOut.y + dz * axisOut.z;
-      projT[i] = t; projW[i] = w; projO[i] = o;
-      if (t < tMin) tMin = t;
-      if (t > tMax) tMax = t;
-      if (w < wMin) wMin = w;
-      if (w > wMax) wMax = w;
+    if (isWrapTorso) {
+      // Cylindrical wrap parameterization around torso centerline (0, y, 0.088)
+      const sSign = struct.side === 'right' ? -1 : 1;
+      let rSum = 0;
+      const rArr = new Float32Array(verts.length);
+      const thArr = new Float32Array(verts.length);
+      for (let i = 0; i < verts.length; i++) {
+        const k = verts[i] * 3;
+        const sx = posArr[k] * sSign;
+        const dz = posArr[k + 2] - 0.088;
+        const r = Math.hypot(sx, dz);
+        let th = Math.atan2(sx, dz);
+        if (th < -0.5) th += Math.PI * 2;
+        rArr[i] = r;
+        thArr[i] = th;
+        rSum += r;
+      }
+      const avgR = Math.max(0.08, rSum / verts.length);
+
+      for (let i = 0; i < verts.length; i++) {
+        const k = verts[i] * 3;
+        const y = posArr[k + 1];
+        const arcLen = avgR * thArr[i];
+        let t, w;
+        if (base === 'transversus_abdominis') {
+          t = -arcLen; // posterior/lateral origin -> anterior linea alba insertion
+          w = y;
+        } else if (base === 'external_oblique') {
+          t = -0.62 * arcLen - 0.78 * y;
+          w = 0.78 * arcLen - 0.62 * y;
+        } else if (base === 'internal_oblique') {
+          t = -0.62 * arcLen + 0.78 * y;
+          w = -0.78 * arcLen - 0.62 * y;
+        } else {
+          // serratus_anterior: lateral ribs wrapping forward/backward cleanly
+          t = 0.86 * arcLen + 0.51 * y;
+          w = -0.51 * arcLen + 0.86 * y;
+        }
+        const o = rArr[i];
+        projT[i] = t; projW[i] = w; projO[i] = o;
+        if (t < tMin) tMin = t;
+        if (t > tMax) tMax = t;
+        if (w < wMin) wMin = w;
+        if (w > wMax) wMax = w;
+      }
+    } else {
+      for (let i = 0; i < verts.length; i++) {
+        const k = verts[i] * 3;
+        const x = posArr[k], y = posArr[k + 1], z = posArr[k + 2];
+        const dx = x - centroid.x;
+        const dy = y - centroid.y;
+        const dz = z - centroid.z;
+        computeLocalOutward(x, y, z, base, sideSign, tmpOut);
+        const t = dx * axisT.x + dy * axisT.y + dz * axisT.z;
+        const w = dx * axisW.x + dy * axisW.y + dz * axisW.z;
+        const o = dx * tmpOut.x + dy * tmpOut.y + dz * tmpOut.z;
+        projT[i] = t; projW[i] = w; projO[i] = o;
+        if (t < tMin) tMin = t;
+        if (t > tMax) tMax = t;
+        if (w < wMin) wMin = w;
+        if (w > wMax) wMax = w;
+      }
     }
 
     const spanT = Math.max(0.02, tMax - tMin);
     const spanW = Math.max(0.01, wMax - wMin);
 
-    // CLUTTER-FREE: 1 clean centerline trajectory per muscle head; 2 ONLY on mega-wide fan muscles (latissimus_dorsi)
-    const strandFracs = struct.base === 'latissimus_dorsi' && spanW > 0.11 ? [-0.28, 0.28] : [0.0];
+    // Build profile.solo strands with index 0 ALWAYS on centerline (0.0) for pins/length!
+    const strandFracs =
+      profile.solo >= 3 && spanW > 0.055
+        ? [0.0, -0.56, 0.56]
+        : profile.solo >= 2 && spanW > 0.035
+        ? [0.0, -0.44]
+        : [0.0];
+    // For crisp symmetric 2-strand look, use [-0.36, 0.36] when solo===2 (pins anchor on strand 0)
+    const finalFracs =
+      profile.solo === 2 && strandFracs.length === 2 ? [-0.36, 0.36] : strandFracs;
 
     const pickBestVert = (tTarget, wTarget, tTol, wTol, uFrac) => {
       let bestIdx = verts[0];
@@ -524,11 +685,16 @@ export class ForceLineEngine {
         const dt = Math.abs(projT[i] - tTarget);
         const dw = Math.abs(projW[i] - wTarget);
         if (dt > tTol || dw > wTol) continue;
-        // Prefer superficial outer surface strictly near the centerline station
-        const score = projO[i] * 1.9 - (dt / spanT) * 0.26 - (dw / spanW) * 0.28;
+        const vi = verts[i];
+        const k = vi * 3;
+        computeLocalOutward(posArr[k], posArr[k + 1], posArr[k + 2], base, sideSign, tmpOut);
+        const nDot = nrmArr[k] * tmpOut.x + nrmArr[k + 1] * tmpOut.y + nrmArr[k + 2] * tmpOut.z;
+        // Reject/penalize inward-facing cavity wall vertices so lines stay on outer fascia!
+        const normalBonus = nDot > 0.15 ? 0.12 : -0.14;
+        const score = projO[i] * 2.1 + normalBonus - (dt / spanT) * 0.28 - (dw / spanW) * 0.32;
         if (score > bestScore) {
           bestScore = score;
-          bestIdx = verts[i];
+          bestIdx = vi;
         }
       }
       if (bestScore === -Infinity) {
@@ -543,29 +709,31 @@ export class ForceLineEngine {
       }
       const k = bestIdx * 3;
       const bindPos = new THREE.Vector3(posArr[k], posArr[k + 1], posArr[k + 2]);
+      computeLocalOutward(bindPos.x, bindPos.y, bindPos.z, base, sideSign, tmpOut);
       const vNorm = new THREE.Vector3(nrmArr[k], nrmArr[k + 1], nrmArr[k + 2]).normalize();
-      if (vNorm.dot(axisOut) < 0) vNorm.negate();
-      const liftDir = vNorm.lerp(axisOut, 0.65).normalize();
+      if (vNorm.dot(tmpOut) < 0) vNorm.negate();
+      const liftDir = vNorm.lerp(tmpOut, 0.55).normalize();
 
-      // SKIN-TIGHT: only 3.5mm base lift + 2.5mm gentle arch! Combined with polygonOffset=-4 -> sits flush on fascia!
-      const skinLift = 0.0035 + 0.0025 * Math.sin(uFrac * Math.PI);
+      // Skin-tight fascia clearance (5.2mm -> 7.0mm): cleanly clears 2.2mm+1.0mm tube radius!
+      const skinLift = 0.0052 + 0.0018 * Math.sin(uFrac * Math.PI);
       return {
         vIdx: bestIdx,
         bindPos,
         bindLifted: bindPos.clone().addScaledVector(liftDir, skinLift),
-        bindVectorLifted: bindPos.clone().addScaledVector(liftDir, skinLift + 0.014),
       };
     };
 
+    const isFan = profile.mode === 'fan';
+    const wCenter = (wMin + wMax) * 0.5;
     const strands = [];
-    for (const wf of strandFracs) {
+    for (const wf of finalFracs) {
       const pts = [];
       for (let s = 0; s < STATION_COUNT; s++) {
         const u = 0.04 + (s / (STATION_COUNT - 1)) * 0.92;
         const tTarget = tMin + u * spanT;
-        const taper = 0.55 + 0.45 * Math.sin(u * Math.PI);
-        const wTarget = (wMin + wMax) * 0.5 + wf * (spanW * 0.5) * taper;
-        pts.push(pickBestVert(tTarget, wTarget, spanT * 0.14, spanW * 0.30, u));
+        const taper = isFan ? 0.88 * (1 - u) + 0.16 * u : 0.74 + 0.12 * Math.sin(u * Math.PI);
+        const wTarget = wCenter + wf * (spanW * 0.5) * taper;
+        pts.push(pickBestVert(tTarget, wTarget, spanT * 0.12, spanW * 0.28, u));
       }
       strands.push(pts);
     }
@@ -579,6 +747,7 @@ export class ForceLineEngine {
     const template = {
       cell,
       struct,
+      profile,
       strands,
       originSample: centerStrand[0],
       insertSample: centerStrand[centerStrand.length - 1],
@@ -588,8 +757,8 @@ export class ForceLineEngine {
     return template;
   }
 
-  _evalLiveSample(sample, outVec, useVectorLift = false) {
-    outVec.copy(useVectorLift ? sample.bindVectorLifted : sample.bindLifted);
+  _evalLiveSample(sample, outVec, useLifted = true) {
+    outVec.copy(useLifted ? sample.bindLifted : sample.bindPos);
     this.musclesMesh.applyBoneTransform(sample.vIdx, outVec);
     outVec.applyMatrix4(this.musclesMesh.matrixWorld);
     return outVec;
@@ -618,13 +787,13 @@ export class ForceLineEngine {
       slot.active = false;
       slot.casingMesh.visible = false;
       slot.coreMesh.visible = false;
+      slot.ghostMesh.visible = false;
     }
     for (let i = 0; i < MAX_DART_SLOTS; i++) {
       this.dartPool[i].grp.visible = false;
     }
     this.originMarker.visible = false;
     this.insertMarker.visible = false;
-    this.resultantArrow.grp.visible = false;
     this.resistArrow.grp.visible = false;
   }
 
@@ -644,6 +813,9 @@ export class ForceLineEngine {
     this.matStreamConcentric.uniforms.uTime.value = time;
     this.matStreamEccentric.uniforms.uTime.value = time;
     this.matStreamSecondary.uniforms.uTime.value = time;
+    this.matGhostConcentric.uniforms.uTime.value = time;
+    this.matGhostEccentric.uniforms.uTime.value = time;
+    this.matGhostSecondary.uniforms.uTime.value = time;
 
     if (!visible || !activeCells || activeCells.length === 0) {
       this._hideAll();
@@ -656,7 +828,8 @@ export class ForceLineEngine {
     // Build lightweight signature to detect selection/mode changes
     let sig = `${xrayMode ? 1 : 0}|${phaseMode}|`;
     for (let i = 0; i < activeCells.length; i++) {
-      sig += `${activeCells[i].cell}:${activeCells[i].role}:${activeCells[i].showPins ? 1 : 0},`;
+      const ac = activeCells[i];
+      sig += `${ac.cell}:${ac.role}:${ac.showPins ? 1 : 0}:${ac.solo === false ? 0 : 1},`;
     }
     const needRebuild = poseDirty || sig !== this._lastSig;
 
@@ -678,8 +851,6 @@ export class ForceLineEngine {
       this.matDartSecondary.depthTest = depthTest;
       this.matOrigin.depthTest = depthTest;
       this.matInsert.depthTest = depthTest;
-      this.matVecConcentric.depthTest = depthTest;
-      this.matVecEccentric.depthTest = depthTest;
       this.matResist.depthTest = depthTest;
 
       const flowDir = phaseMode === 'eccentric' ? 1.0 : -1.0;
@@ -692,43 +863,74 @@ export class ForceLineEngine {
 
         const isPrimary = item.role === 'primary';
         const isEcc = phaseMode === 'eccentric' && isPrimary;
-        const isLeft = tpl.struct.side === 'left';
+        const isSolo = item.solo !== false;
+        const isPinnedSide = Boolean(item.showPins) || tpl.struct.side === 'left';
 
         const streamMat = isEcc
           ? this.matStreamEccentric
           : isPrimary
           ? this.matStreamConcentric
           : this.matStreamSecondary;
+        const ghostMat = isEcc
+          ? this.matGhostEccentric
+          : isPrimary
+          ? this.matGhostConcentric
+          : this.matGhostSecondary;
         const dartMat = isEcc
           ? this.matDartEccentric
           : isPrimary
           ? this.matDartConcentric
           : this.matDartSecondary;
-        const radius = isPrimary ? 0.0023 : 0.0017;
-        const casingRadius = radius + 0.0012;
-        const dartCount = isPrimary ? (isLeft ? 2 : 1) : 1;
-        const dartScale = isPrimary ? (isLeft ? 1.0 : 0.85) : 0.72;
 
-        // Primary left gets all template strands (1 normally, 2 for mega-wide lat); mirror/secondary gets 1 clean line
-        const maxS = isPrimary && isLeft ? tpl.strands.length : 1;
+        const desired = isPrimary
+          ? isSolo
+            ? tpl.profile.solo
+            : tpl.profile.group
+          : 1;
+        const maxS = Math.min(
+          tpl.strands.length,
+          isPrimary ? (isPinnedSide ? desired : Math.min(2, desired)) : 1
+        );
+
+        const isMulti = maxS >= 2;
+        const baseRadius = isPrimary ? (isMulti ? 0.0020 : 0.0023) : 0.0016;
+        const radius = isPrimary && !isPinnedSide ? baseRadius * 0.86 : baseRadius;
+        const casingRadius = radius + (isMulti ? 0.0010 : 0.0011);
+        const dartCount = isPrimary ? (isMulti ? 1 : isPinnedSide ? 2 : 1) : 1;
+        const dartScale = isPrimary ? (isPinnedSide ? (isMulti ? 0.90 : 0.96) : 0.80) : 0.68;
 
         for (let sIdx = 0; sIdx < maxS; sIdx++) {
           if (slotIdx >= MAX_STRAND_SLOTS) break;
           const samples = tpl.strands[sIdx];
-          const livePts = new Array(samples.length);
-          for (let i = 0; i < samples.length; i++) {
-            livePts[i] = this._evalLiveSample(samples[i], new THREE.Vector3(), false);
+          const n = samples.length;
+          const liveBase = new Array(n);
+          const livePts = new Array(n);
+          const liveOutDir = new Array(n);
+          for (let i = 0; i < n; i++) {
+            const bPt = this._evalLiveSample(samples[i], new THREE.Vector3(), false);
+            const lPt = this._evalLiveSample(samples[i], new THREE.Vector3(), true);
+            liveBase[i] = bPt;
+            livePts[i] = lPt;
+            const outD = lPt.clone().sub(bPt);
+            if (outD.lengthSq() > 1e-9) outD.normalize();
+            else outD.set(0, 0, 1);
+            liveOutDir[i] = outD;
           }
 
-          // Gentle Laplacian pass keeps fascia curve silky smooth
-          const smoothPts = new Array(livePts.length);
-          for (let i = 0; i < livePts.length; i++) {
-            if (i === 0 || i === livePts.length - 1) smoothPts[i] = livePts[i].clone();
-            else {
-              smoothPts[i] = new THREE.Vector3()
-                .addScaledVector(livePts[i - 1], 0.20)
-                .addScaledVector(livePts[i], 0.60)
-                .addScaledVector(livePts[i + 1], 0.20);
+          // Gentle Laplacian smoothing + post-Laplacian outward anti-clip clamp!
+          // Smooths lateral jitter while guaranteeing NO station ever sinks into a convex muscle belly.
+          const smoothPts = new Array(n);
+          for (let i = 0; i < n; i++) {
+            if (i === 0 || i === n - 1) {
+              smoothPts[i] = livePts[i].clone();
+            } else {
+              const sm = new THREE.Vector3()
+                .addScaledVector(livePts[i - 1], 0.18)
+                .addScaledVector(livePts[i], 0.64)
+                .addScaledVector(livePts[i + 1], 0.18);
+              const inward = this._vTmp.subVectors(sm, livePts[i]).dot(liveOutDir[i]);
+              if (inward < 0) sm.addScaledVector(liveOutDir[i], -inward);
+              smoothPts[i] = sm;
             }
           }
 
@@ -736,7 +938,7 @@ export class ForceLineEngine {
 
           if (isPrimary && sIdx === 0 && item.showPins) {
             let liveLen = 0;
-            for (let i = 1; i < livePts.length; i++) liveLen += livePts[i - 1].distanceTo(livePts[i]);
+            for (let i = 1; i < n; i++) liveLen += liveBase[i - 1].distanceTo(liveBase[i]);
             this.livePrimaryStrain = (liveLen - tpl.restLength) / tpl.restLength;
           }
 
@@ -754,43 +956,33 @@ export class ForceLineEngine {
           this._updateTubeGeometryInPlace(slot.casingMesh.geometry, curve, casingRadius);
           this._updateTubeGeometryInPlace(slot.coreMesh.geometry, curve, radius);
           slot.coreMesh.material = streamMat;
+          slot.ghostMesh.material = ghostMat;
           slot.casingMesh.visible = true;
           slot.coreMesh.visible = true;
+          slot.ghostMesh.visible = !xrayMode;
 
-          // Origin / Insertion markers & Neon Mint-Lime Resultant Pull Vector on hero strand
+          // Origin / Insertion markers ONLY (no green detached resultant arrow!)
           if (item.showPins && sIdx === 0) {
             const originPt = smoothPts[0];
-            const insertPt = smoothPts[smoothPts.length - 1];
+            const insertPt = smoothPts[n - 1];
+            const midPt = smoothPts[Math.floor(n / 2)].clone();
 
             this.originMarker.position.copy(originPt);
             this.originMarker.visible = true;
             this.insertMarker.position.copy(insertPt);
             this.insertMarker.visible = true;
 
-            const vecStart = this._evalLiveSample(samples[samples.length - 1], new THREE.Vector3(), true);
-            const vecMid = this._evalLiveSample(samples[Math.floor(samples.length * 0.35)], new THREE.Vector3(), true);
-            const pullDir = new THREE.Vector3().subVectors(vecMid, vecStart).normalize();
-            if (phaseMode === 'eccentric') pullDir.negate();
-
-            const spanLen = vecStart.distanceTo(this._evalLiveSample(samples[0], new THREE.Vector3(), true));
-            const vecLen = Math.max(0.095, Math.min(0.18, spanLen * 0.52));
-            const vecMat = isEcc ? this.matVecEccentric : this.matVecConcentric;
-            const tip = this._positionVectorArrow(this.resultantArrow, vecStart, pullDir, vecLen, vecMat, 1.0);
-
             this.livePins.push({
               worldPos: originPt.clone(),
+              midWorldPos: midPt,
               cls: 'origin',
               text: `起点 · ${item.label || tpl.struct.names.en}`,
             });
             this.livePins.push({
               worldPos: insertPt.clone(),
+              midWorldPos: midPt,
               cls: 'insertion',
               text: '止点 Insertion',
-            });
-            this.livePins.push({
-              worldPos: tip.clone().add(new THREE.Vector3(0, 0.032, 0)),
-              cls: isEcc ? 'eccentric' : 'vector',
-              text: isEcc ? '↔ 离心拉长方向' : '➔ 收缩牵拉合力',
             });
           }
         }

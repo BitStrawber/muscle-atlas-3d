@@ -288,7 +288,10 @@ function setPinsVisible(visible, persist = true) {
   if (dom.pinsOrbBtn) {
     dom.pinsOrbBtn.classList.toggle('active', state.layers.pins);
     dom.pinsOrbBtn.setAttribute('aria-pressed', state.layers.pins ? 'true' : 'false');
-    dom.pinsOrbBtn.setAttribute('title', state.layers.pins ? '收起 3D 力线文字标注' : '显示 3D 力线文字标注');
+    dom.pinsOrbBtn.setAttribute('title', state.layers.pins ? '点击一键隐藏 3D 力线文字标注' : '点击重新显示 3D 力线文字标注');
+    const txtEl = dom.pinsOrbBtn.querySelector('.ptp-text');
+    if (txtEl) txtEl.textContent = state.layers.pins ? '文字标注' : '已隐文字';
+    else dom.pinsOrbBtn.textContent = state.layers.pins ? '文字标注' : '已隐文字';
   }
   const topChip = document.querySelector('.chip-toggle[data-layer="pins"]');
   if (topChip) topChip.classList.toggle('active', state.layers.pins);
@@ -314,7 +317,7 @@ function renderLegend() {
       <div class="legend-item"><span class="lg-swatch insertion"></span>止点 Insertion（牵拉端）</div>
       <div class="legend-item"><span class="lg-swatch concentric"></span>向心收缩力线（止点→起点）</div>
       <div class="legend-item"><span class="lg-swatch eccentric"></span>离心拉长力线（受控回放）</div>
-      <div class="legend-item"><span class="lg-swatch vector"></span>主合力牵拉矢量</div>
+      <div class="legend-item"><span class="lg-swatch occluded"></span>深层/被遮挡段透视线</div>
     `;
   }
 }
@@ -1764,11 +1767,32 @@ function update3DPins() {
     const p = forceEngine.livePins[i];
     proj.copy(p.worldPos).project(camera);
     if (proj.z >= -1 && proj.z <= 1 && Math.abs(proj.x) <= 1.15 && Math.abs(proj.y) <= 1.15) {
-      const rawX = (proj.x * 0.5 + 0.5) * rect.width;
-      const rawY = (1 - (proj.y * 0.5 + 0.5)) * rect.height;
+      let rawX = (proj.x * 0.5 + 0.5) * rect.width;
+      let rawY = (1 - (proj.y * 0.5 + 0.5)) * rect.height;
+
+      // Gently nudge origin/insertion pins outward away from muscle belly / force line!
+      if (p.midWorldPos) {
+        const midProj = proj.copy(p.midWorldPos).project(camera);
+        const mx = (midProj.x * 0.5 + 0.5) * rect.width;
+        const my = (1 - (midProj.y * 0.5 + 0.5)) * rect.height;
+        const dx = rawX - mx;
+        const dy = rawY - my;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 4) {
+          rawX += (dx / dist) * 24;
+          rawY += (dy / dist) * 22;
+        } else {
+          rawY += p.cls === 'origin' ? -20 : 20;
+        }
+      } else if (p.cls === 'origin') {
+        rawY -= 16;
+      } else if (p.cls === 'insertion') {
+        rawY += 18;
+      }
+
       pins.push({
-        x: Math.max(58, Math.min(rect.width - 58, rawX)),
-        y: Math.max(56, Math.min(rect.height - 118, rawY)),
+        x: Math.max(66, Math.min(rect.width - 66, rawX)),
+        y: Math.max(58, Math.min(rect.height - 118, rawY)),
         cls: p.cls,
         text: p.text,
       });
@@ -1825,6 +1849,7 @@ function getActiveForceCells() {
       out.push({
         cell: c,
         role: 'primary',
+        solo: true,
         showPins: st?.side === prefSide,
         label: getMuscleZhName(heroBase, st?.names.en),
       });
@@ -1845,7 +1870,8 @@ function getActiveForceCells() {
     return out;
   }
 
-  // Anatomy mode: 1 crisp centerline trajectory per visible selected head (left pinned, right mirrored)
+  // Anatomy mode: crisp surface-hugging multi-strand profiles (richer when viewing 1 head solo!)
+  const isSoloHead = info.selectedBases.size <= 1;
   let pinnedOnce = false;
   for (const base of info.selectedBases) {
     if (peeled.has(base)) continue;
@@ -1858,6 +1884,7 @@ function getActiveForceCells() {
       out.push({
         cell: c,
         role: 'primary',
+        solo: isSoloHead,
         showPins,
         label: getMuscleZhName(base, st?.names.en),
       });

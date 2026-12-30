@@ -41,20 +41,21 @@ export const VOLUME_LANDMARKS = [
     'rectus_femoris', 'vastus_lateralis', 'vastus_medialis', 'vastus_intermedius',
   ], ['barbell_squat', 'goblet_squat', 'bulgarian_split_squat', 'squat']),
   landmark('hamstrings', '腘绳肌', 4, 10, 16, [
-    'biceps_femoris_long', 'semitendinosus', 'semimembranosus',
+    'biceps_femoris_long', 'biceps_femoris_short', 'semitendinosus', 'semimembranosus',
   ], ['rdl', 'hip_thrust', 'bulgarian_split_squat', 'squat']),
   landmark('glutes', '臀肌与髋稳定', 4, 10, 18, [
-    'gluteus_maximus', 'gluteus_medius', 'gluteus_minimus', 'piriformis',
+    'gluteus_maximus', 'gluteus_medius', 'gluteus_minimus', 'piriformis', 'deep_hip_rotators',
   ], ['hip_thrust', 'bulgarian_split_squat', 'forward_lunge', 'squat']),
   landmark('calves', '小腿肌群', 6, 12, 20, [
     'gastrocnemius_medial', 'gastrocnemius_lateral', 'soleus', 'tibialis_anterior',
+    'fibularis_longus', 'fibularis_brevis', 'tibialis_posterior',
   ], ['standing_calf_raise', 'jumping_jack', 'squat']),
   landmark('core', '核心与竖脊肌', 4, 10, 18, [
     'rectus_abdominis', 'external_oblique', 'internal_oblique', 'transversus_abdominis',
-    'quadratus_lumborum', 'erector_spinae',
+    'quadratus_lumborum', 'deep_spinal_muscles', 'pelvic_floor', 'erector_spinae',
   ], ['pallof_press', 'hanging_leg_raise', 'crunch', 'side_bend']),
   landmark('adductors', '髋内收/前锯稳定', 0, 6, 12, [
-    'adductor_magnus', 'adductor_longus', 'gracilis', 'serratus_anterior',
+    'adductor_magnus', 'adductor_longus', 'adductor_brevis', 'pectineus', 'gracilis', 'serratus_anterior',
   ], ['squat', 'push_up', 'pike_push_up']),
 ];
 

@@ -636,6 +636,57 @@ html, body {
   transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease, transform 0.16s ease;
 }
 
+.pins-toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(10, 15, 25, 0.88);
+  backdrop-filter: blur(12px);
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: all 0.16s ease;
+}
+
+.pins-toggle-pill:hover {
+  border-color: rgba(103, 232, 249, 0.7);
+  color: #f8fafc;
+  transform: translateY(-1px);
+}
+
+.pins-toggle-pill .ptp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #64748b;
+  flex-shrink: 0;
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pins-toggle-pill.active {
+  color: #e0f2fe;
+  border-color: rgba(56, 189, 248, 0.58);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.46), 0 0 14px rgba(34, 211, 238, 0.18);
+}
+
+.pins-toggle-pill.active .ptp-dot {
+  background: #22d3ee;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.9);
+}
+
+.pins-toggle-pill:not(.active) .ptp-text {
+  text-decoration: line-through;
+  opacity: 0.82;
+}
+
 .orb-btn {
   width: 36px;
   height: 36px;
@@ -802,6 +853,7 @@ html, body {
 .lg-swatch.concentric { background: linear-gradient(90deg, #06b6d4, #ffffff); width: 14px; height: 4px; border-radius: 2px; }
 .lg-swatch.eccentric { background: linear-gradient(90deg, #a855f7, #f0abfc); width: 14px; height: 4px; border-radius: 2px; }
 .lg-swatch.vector { background: #34d399; width: 14px; height: 4px; border-radius: 2px; }
+.lg-swatch.occluded { width: 14px; height: 0; border-top: 2px dashed rgba(103, 232, 249, 0.78); background: transparent; border-radius: 0; }
 
 /* Bottom Viewport Controls */
 .viewport-controls {
@@ -1745,6 +1797,12 @@ html, body {
 
   .legend-card {
     max-width: calc(100vw - 20px);
+  }
+
+  .pins-toggle-pill {
+    padding: 4px 10px;
+    font-size: 10.5px;
+    gap: 5px;
   }
 
   .viewport-controls {
