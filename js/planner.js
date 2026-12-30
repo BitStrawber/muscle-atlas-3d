@@ -1,5 +1,7 @@
 // 周计划只存训练记录。肌肉热图和容量建议随动作库及计划实时计算。
 export const STORAGE_KEY = 'muscle_atlas_planner_v2';
+export const DEFAULT_PLAN_ID = 'default_bcl_core_v1';
+const DEFAULT_SEED_KEY = 'muscle_atlas_default_bcl_seeded';
 export const DAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 export const GOAL_OPTIONS = [
   { id: 'hypertrophy', label: '增肌塑形' },
@@ -814,11 +816,74 @@ export function savePlannerState(state) {
   }
 }
 
+export function createDefaultWeeklyPlan() {
+  const plan = createBlankPlan('默认周计划 · 背/胸/腿 + 穿插核心');
+  plan.id = DEFAULT_PLAN_ID;
+  plan.goal = 'hypertrophy';
+  plan.equipment = 'gym';
+  plan.daysPerWeek = 5;
+
+  // 周一：背部与拉力
+  plan.days[0].isRest = false;
+  plan.days[0].title = '背部与拉力';
+  plan.days[0].items = [
+    makeWorkoutItem('lat_pulldown', { sets: 3, reps: '8-12', restSec: 90 }),
+    makeWorkoutItem('barbell_row', { sets: 3, reps: '8-10', restSec: 120 }),
+    makeWorkoutItem('seated_cable_row', { sets: 2, reps: '10-12', restSec: 90 }),
+    makeWorkoutItem('face_pull', { sets: 2, reps: '12-15', restSec: 60 }),
+    makeWorkoutItem('bicep_curl', { sets: 3, reps: '10-12', restSec: 60 }),
+  ];
+
+  // 周二：核心激活与恢复
+  plan.days[1].isRest = false;
+  plan.days[1].title = '核心激活与恢复';
+  plan.days[1].items = [
+    makeWorkoutItem('pallof_press', { sets: 2, reps: '12-15', restSec: 60 }),
+    makeWorkoutItem('crunch', { sets: 2, reps: '15-20', restSec: 45 }),
+    makeWorkoutItem('side_bend', { sets: 2, reps: '12-15', restSec: 45 }),
+  ];
+
+  // 周三：胸部与推力
+  plan.days[2].isRest = false;
+  plan.days[2].title = '胸部与推力';
+  plan.days[2].items = [
+    makeWorkoutItem('bench_press', { sets: 3, reps: '8-10', restSec: 120 }),
+    makeWorkoutItem('incline_press', { sets: 3, reps: '8-12', restSec: 90 }),
+    makeWorkoutItem('cable_fly', { sets: 3, reps: '12-15', restSec: 60 }),
+    makeWorkoutItem('lateral_raise', { sets: 2, reps: '12-15', restSec: 60 }),
+    makeWorkoutItem('tricep_pushdown', { sets: 3, reps: '10-12', restSec: 60 }),
+  ];
+
+  // 周四：核心强化与恢复
+  plan.days[3].isRest = false;
+  plan.days[3].title = '核心强化与恢复';
+  plan.days[3].items = [
+    makeWorkoutItem('hanging_leg_raise', { sets: 2, reps: '10-12', restSec: 60 }),
+    makeWorkoutItem('pallof_press', { sets: 2, reps: '12-15', restSec: 60 }),
+  ];
+
+  // 周五：腿臀与下肢
+  plan.days[4].isRest = false;
+  plan.days[4].title = '腿臀与下肢';
+  plan.days[4].items = [
+    makeWorkoutItem('barbell_squat', { sets: 3, reps: '6-8', restSec: 150 }),
+    makeWorkoutItem('rdl', { sets: 3, reps: '8-10', restSec: 120 }),
+    makeWorkoutItem('bulgarian_split_squat', { sets: 2, reps: '8-10', restSec: 90 }),
+    makeWorkoutItem('hip_thrust', { sets: 2, reps: '10-12', restSec: 90 }),
+    makeWorkoutItem('standing_calf_raise', { sets: 4, reps: '12-15', restSec: 60 }),
+  ];
+
+  // 周六、周日：休息日
+  return plan;
+}
+
 export function loadPlannerState() {
   const plans = [];
   const ids = new Set();
   let activePlanId;
+  let alreadySeeded = false;
   try {
+    alreadySeeded = globalThis.localStorage.getItem(DEFAULT_SEED_KEY) === '1';
     const saved = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY));
     if (Array.isArray(saved?.plans)) {
       activePlanId = saved.activePlanId;
@@ -838,10 +903,19 @@ export function loadPlannerState() {
   }
 
   if (plans.length) {
+    if (!alreadySeeded && !ids.has(DEFAULT_PLAN_ID)) {
+      const defPlan = createDefaultWeeklyPlan();
+      plans.unshift(defPlan);
+      const state = { activePlanId: defPlan.id, plans };
+      savePlannerState(state);
+      try { globalThis.localStorage.setItem(DEFAULT_SEED_KEY, '1'); } catch {}
+      return state;
+    }
     return { activePlanId: ids.has(activePlanId) ? activePlanId : plans[0].id, plans };
   }
-  const plan = generatePlan();
+  const plan = createDefaultWeeklyPlan();
   const state = { activePlanId: plan.id, plans: [plan] };
   savePlannerState(state);
+  try { globalThis.localStorage.setItem(DEFAULT_SEED_KEY, '1'); } catch {}
   return state;
 }
