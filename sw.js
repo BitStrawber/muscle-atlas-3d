@@ -3,7 +3,7 @@
 // 已安装到 iPhone / 安卓主屏幕的 App 就会自动提示“发现新版本，立即更新”。
 // 重型 3D 模型资源单独存放在 ASSET_CACHE 中，日常更新代码无需重复下载 8 MB 模型！
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '2.0.0';
 const CORE_CACHE = `muscle-atlas-core-v${APP_VERSION}`;
 const ASSET_CACHE = 'muscle-atlas-assets-v1';
 
@@ -14,6 +14,8 @@ const CORE_FILES = [
   './manifest.webmanifest',
   './js/main.js',
   './js/fitnessCatalog.js',
+  './js/formGuides.js',
+  './js/planner.js',
   './js/forceLines.js',
   './js/paletteEngine.js',
   './js/poseSolver.js',
@@ -42,18 +44,28 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const coreCache = await caches.open(CORE_CACHE);
-      await coreCache.addAll(CORE_FILES);
+      await Promise.all(
+        CORE_FILES.map(async (url) => {
+          const resp = await fetch(new Request(url, { cache: 'reload' }));
+          if (!resp.ok) throw new Error('Precache failed: ' + url);
+          await coreCache.put(url, resp);
+        })
+      );
 
-      // 仅缓存尚未存在的重型资源，版本升级时免重下 3D 模型
+      // 仅缓存尚未存在的重型资源，版本升级时免重下 3D 模型；核心模型与引擎失败则中止安装以免误报离线就绪
       const assetCache = await caches.open(ASSET_CACHE);
       await Promise.all(
         ASSET_FILES.map(async (file) => {
           const hit = await assetCache.match(file, { ignoreSearch: true });
-          if (!hit) {
-            try {
-              await assetCache.add(file);
-            } catch (err) {
-              console.warn('[SW] Optional asset precache skipped:', file, err);
+          if (hit) return;
+          const isIcon = file.includes('/icons/');
+          try {
+            await assetCache.add(file);
+          } catch (err) {
+            if (isIcon) {
+              console.warn('[SW] Optional icon precache skipped:', file, err);
+            } else {
+              throw err;
             }
           }
         })
@@ -104,7 +116,7 @@ self.addEventListener('fetch', (event) => {
         const resp = await fetch(req);
         if (resp && resp.ok) {
           const cache = await caches.open(ASSET_CACHE);
-          cache.put(req, resp.clone());
+          await cache.put(req, resp.clone());
         }
         return resp;
       })()
@@ -116,10 +128,10 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     (async () => {
       try {
-        const resp = await fetch(req);
+        const resp = await fetch(req, { cache: 'no-cache' });
         if (resp && resp.ok) {
           const cache = await caches.open(CORE_CACHE);
-          cache.put(req, resp.clone());
+          await cache.put(req, resp.clone());
         }
         return resp;
       } catch {

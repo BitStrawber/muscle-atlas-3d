@@ -1,0 +1,638 @@
+// 周计划只存训练记录。肌肉热图和容量建议随动作库及计划实时计算。
+export const STORAGE_KEY = 'muscle_atlas_planner_v2';
+export const DAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+export const GOAL_OPTIONS = [
+  { id: 'hypertrophy', label: '增肌塑形' },
+  { id: 'strength', label: '力量强化' },
+  { id: 'fat_loss', label: '减脂保持' },
+  { id: 'rehab_posture', label: '体态与肩髋稳定' },
+];
+export const EQUIPMENT_OPTIONS = [
+  { id: 'gym', label: '健身房全器械' },
+  { id: 'dumbbell', label: '家用哑铃' },
+  { id: 'bodyweight', label: '徒手/单杠' },
+];
+
+function landmark(id, name, mev, mav, mrv, bases, suggestedExercises) {
+  return { id, name, mev, mav, mrv, bases, suggestedExercises };
+}
+
+// 每周有效组数参考值。MEV、MAV、MRV 分别表示最低有效、适宜和最大可恢复训练量。
+export const VOLUME_LANDMARKS = [
+  landmark('chest', '胸肌', 8, 14, 22, [
+    'pectoralis_major_clavicular', 'pectoralis_major_sternocostal',
+    'pectoralis_major_abdominal', 'pectoralis_minor',
+  ], ['bench_press', 'incline_press', 'cable_fly', 'push_up']),
+  landmark('back', '背部', 10, 16, 24, [
+    'latissimus_dorsi', 'trapezius_upper', 'trapezius_middle', 'trapezius_lower',
+    'rhomboids', 'teres_major',
+  ], ['lat_pulldown', 'barbell_row', 'single_arm_db_row', 'chin_up']),
+  landmark('delts', '肩部与肩袖', 6, 14, 22, [
+    'deltoid_anterior', 'deltoid_lateral', 'deltoid_posterior', 'supraspinatus',
+    'infraspinatus', 'teres_minor', 'subscapularis',
+  ], ['overhead_press', 'lateral_raise', 'face_pull', 'pike_push_up']),
+  landmark('biceps', '二头/屈肘', 6, 12, 20, [
+    'biceps_brachii_long', 'biceps_brachii_short', 'brachialis', 'brachioradialis',
+  ], ['bicep_curl', 'hammer_curl', 'chin_up']),
+  landmark('triceps', '肱三头肌', 6, 12, 20, [
+    'triceps_long', 'triceps_lateral', 'triceps_medial',
+  ], ['tricep_pushdown', 'overhead_tricep_ext', 'chest_dip', 'push_up']),
+  landmark('quads', '股四头肌', 6, 12, 20, [
+    'rectus_femoris', 'vastus_lateralis', 'vastus_medialis', 'vastus_intermedius',
+  ], ['barbell_squat', 'goblet_squat', 'bulgarian_split_squat', 'squat']),
+  landmark('hamstrings', '腘绳肌', 4, 10, 16, [
+    'biceps_femoris_long', 'semitendinosus', 'semimembranosus',
+  ], ['rdl', 'hip_thrust', 'bulgarian_split_squat', 'squat']),
+  landmark('glutes', '臀肌与髋稳定', 4, 10, 18, [
+    'gluteus_maximus', 'gluteus_medius', 'gluteus_minimus', 'piriformis',
+  ], ['hip_thrust', 'bulgarian_split_squat', 'forward_lunge', 'squat']),
+  landmark('calves', '小腿肌群', 6, 12, 20, [
+    'gastrocnemius_medial', 'gastrocnemius_lateral', 'soleus', 'tibialis_anterior',
+  ], ['standing_calf_raise', 'jumping_jack', 'squat']),
+  landmark('core', '核心与竖脊肌', 4, 10, 18, [
+    'rectus_abdominis', 'external_oblique', 'internal_oblique', 'transversus_abdominis',
+    'quadratus_lumborum', 'erector_spinae',
+  ], ['pallof_press', 'hanging_leg_raise', 'crunch', 'side_bend']),
+  landmark('adductors', '髋内收/前锯稳定', 0, 6, 12, [
+    'adductor_magnus', 'adductor_longus', 'gracilis', 'serratus_anterior',
+  ], ['squat', 'push_up', 'pike_push_up']),
+];
+
+// 这里的键也是导入时的动作白名单。负重由使用者填写，0 表示徒手或尚未记录。
+function defaults(sets, reps, restSec, primaryBase) {
+  return { sets, reps, restSec, primaryBase };
+}
+
+const EXERCISES = {
+  bench_press: defaults(4, 8, 120, 'pectoralis_major_sternocostal'),
+  incline_press: defaults(4, 10, 90, 'pectoralis_major_clavicular'),
+  overhead_press: defaults(3, 8, 120, 'deltoid_anterior'),
+  dumbbell_shoulder_press: defaults(3, 10, 90, 'deltoid_anterior'),
+  cable_fly: defaults(3, 12, 60, 'pectoralis_major_sternocostal'),
+  chest_dip: defaults(3, 8, 90, 'pectoralis_major_abdominal'),
+  push_up: defaults(4, 12, 60, 'pectoralis_major_sternocostal'),
+  pike_push_up: defaults(3, 8, 90, 'deltoid_lateral'),
+  lateral_raise: defaults(3, 12, 60, 'deltoid_lateral'),
+  bicep_curl: defaults(3, 10, 60, 'biceps_brachii_long'),
+  hammer_curl: defaults(3, 10, 60, 'brachialis'),
+  tricep_pushdown: defaults(3, 12, 60, 'triceps_lateral'),
+  overhead_tricep_ext: defaults(3, 12, 60, 'triceps_long'),
+  lat_pulldown: defaults(4, 10, 90, 'latissimus_dorsi'),
+  chin_up: defaults(4, 8, 120, 'latissimus_dorsi'),
+  barbell_row: defaults(4, 8, 120, 'latissimus_dorsi'),
+  seated_cable_row: defaults(3, 10, 90, 'latissimus_dorsi'),
+  single_arm_db_row: defaults(4, 10, 90, 'latissimus_dorsi'),
+  face_pull: defaults(3, 15, 60, 'infraspinatus'),
+  rear_delt_fly: defaults(3, 12, 60, 'deltoid_posterior'),
+  barbell_squat: defaults(4, 8, 150, 'vastus_lateralis'),
+  squat: defaults(4, 12, 60, 'vastus_lateralis'),
+  goblet_squat: defaults(4, 10, 90, 'vastus_medialis'),
+  rdl: defaults(4, 8, 120, 'biceps_femoris_long'),
+  hip_thrust: defaults(3, 10, 90, 'gluteus_maximus'),
+  bulgarian_split_squat: defaults(3, 10, 90, 'gluteus_maximus'),
+  forward_lunge: defaults(3, 10, 90, 'rectus_femoris'),
+  standing_calf_raise: defaults(3, 15, 60, 'gastrocnemius_medial'),
+  jumping_jack: defaults(2, 20, 30, 'deltoid_lateral'),
+  crunch: defaults(3, 15, 45, 'rectus_abdominis'),
+  hanging_leg_raise: defaults(3, 10, 60, 'rectus_abdominis'),
+  pallof_press: defaults(3, 12, 60, 'transversus_abdominis'),
+  side_bend: defaults(3, 12, 45, 'external_oblique'),
+};
+
+const validExercise = id => typeof id === 'string' && Object.hasOwn(EXERCISES, id);
+const hasOption = (options, id) => options.some(option => option.id === id);
+let sequence = 0;
+
+function newId() {
+  return globalThis.crypto?.randomUUID?.()
+    ?? `${Date.now().toString(36)}-${(++sequence).toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function numberInRange(value, fallback, min, max, integer = true) {
+  if (typeof value === 'string' && value.trim()) value = Number(value);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, integer ? Math.round(value) : value));
+}
+
+function cleanText(value, fallback, limit) {
+  if (typeof value !== 'string') return fallback;
+  return value.replace(/[<>]/g, '').replace(/"/g, '＂').trim().slice(0, limit) || fallback;
+}
+
+// 编辑器既可填写单个次数，也可填写 8-12 之类的范围。
+function cleanReps(value, fallback) {
+  if (typeof value === 'string') {
+    const range = value.trim().match(/^(\d{1,4})\s*[-–~至]\s*(\d{1,4})$/);
+    if (range) {
+      const low = Number(range[1]);
+      const high = Number(range[2]);
+      return low > 0 && high >= low && high <= 1000 ? `${low}-${high}` : fallback;
+    }
+  }
+  return numberInRange(value, fallback, 1, 1000);
+}
+
+// 编辑器以从零开始的组索引记录完成情况。导入时也接受布尔勾选数组。
+function completedList(value, sets) {
+  if (!Array.isArray(value)) return [];
+  if (value.every(flag => typeof flag === 'boolean')) {
+    return value.slice(0, sets).flatMap((done, index) => done ? [index] : []);
+  }
+  return [...new Set(value.filter(n => Number.isInteger(n) && n >= 0 && n < sets))];
+}
+
+export function makeWorkoutItem(exerciseId, overrides = {}) {
+  if (!validExercise(exerciseId)) throw new Error('动作编号无效，请检查动作库。');
+  const base = EXERCISES[exerciseId];
+  const sets = numberInRange(overrides.sets, base.sets, 1, 100);
+  return {
+    uid: newId(),
+    exerciseId,
+    sets,
+    reps: cleanReps(overrides.reps, base.reps),
+    restSec: numberInRange(overrides.restSec, base.restSec, 0, 3600),
+    weightKg: numberInRange(overrides.weightKg, 0, 0, 2000, false),
+    note: cleanText(overrides.note, '', 2000),
+    completedSets: completedList(overrides.completedSets, sets),
+  };
+}
+
+export function createBlankPlan(name = '自定义周计划') {
+  return {
+    id: newId(),
+    name: cleanText(name, '自定义周计划', 120),
+    goal: 'hypertrophy',
+    equipment: 'gym',
+    daysPerWeek: 4,
+    updatedAt: new Date().toISOString(),
+    days: DAY_LABELS.map((label, index) => ({
+      index, label, title: '休息日', isRest: true, items: [],
+    })),
+  };
+}
+
+// 空位为休息日。五练由推拉腿和上、下肢组成，六练交替使用两套推拉腿。
+const SCHEDULES = {
+  2: ['fullA', null, null, 'fullB'],
+  3: ['pushA', null, 'pullA', null, 'legsA'],
+  4: ['upperA', 'lowerA', null, 'upperB', 'lowerB'],
+  5: ['pushA', 'pullA', 'legsA', null, 'upperB', 'lowerB'],
+  6: ['pushA', 'pullA', 'legsA', 'pushB', 'pullB', 'legsB'],
+};
+
+const TITLES = {
+  fullA: '全身 A', fullB: '全身 B',
+  upperA: '上肢 A', upperB: '上肢 B',
+  lowerA: '下肢 A', lowerB: '下肢 B',
+  pushA: '推 A · 胸肩与三头', pushB: '推 B · 胸肩与三头',
+  pullA: '拉 A · 背部与屈肘', pullB: '拉 B · 背部与屈肘',
+  legsA: '腿 A · 下肢与核心', legsB: '腿 B · 下肢与核心',
+};
+
+const GYM = {
+  fullA: ['barbell_squat', 'bench_press', 'barbell_row', 'hip_thrust', 'lateral_raise', 'crunch'],
+  fullB: ['rdl', 'incline_press', 'lat_pulldown', 'bulgarian_split_squat', 'standing_calf_raise', 'pallof_press'],
+  upperA: ['bench_press', 'barbell_row', 'overhead_press', 'lat_pulldown', 'bicep_curl', 'tricep_pushdown'],
+  upperB: ['incline_press', 'seated_cable_row', 'chin_up', 'lateral_raise', 'rear_delt_fly', 'overhead_tricep_ext'],
+  lowerA: ['barbell_squat', 'rdl', 'forward_lunge', 'standing_calf_raise', 'crunch'],
+  lowerB: ['hip_thrust', 'bulgarian_split_squat', 'standing_calf_raise', 'pallof_press'],
+  pushA: ['bench_press', 'overhead_press', 'cable_fly', 'lateral_raise', 'tricep_pushdown'],
+  pushB: ['incline_press', 'dumbbell_shoulder_press', 'chest_dip', 'overhead_tricep_ext'],
+  pullA: ['barbell_row', 'lat_pulldown', 'face_pull', 'bicep_curl', 'hanging_leg_raise'],
+  pullB: ['chin_up', 'single_arm_db_row', 'rear_delt_fly', 'hammer_curl', 'side_bend'],
+  legsA: ['barbell_squat', 'rdl', 'bulgarian_split_squat', 'standing_calf_raise', 'crunch'],
+  legsB: ['hip_thrust', 'forward_lunge', 'goblet_squat', 'standing_calf_raise', 'pallof_press'],
+};
+
+const DUMBBELL = {
+  fullA: ['goblet_squat', 'push_up', 'single_arm_db_row', 'bulgarian_split_squat', 'lateral_raise', 'crunch'],
+  fullB: ['bulgarian_split_squat', 'dumbbell_shoulder_press', 'single_arm_db_row', 'push_up', 'standing_calf_raise', 'side_bend'],
+  upperA: ['push_up', 'single_arm_db_row', 'dumbbell_shoulder_press', 'rear_delt_fly', 'bicep_curl'],
+  upperB: ['single_arm_db_row', 'incline_press', 'lateral_raise', 'hammer_curl', 'overhead_tricep_ext'],
+  lowerA: ['goblet_squat', 'forward_lunge', 'standing_calf_raise', 'crunch'],
+  lowerB: ['bulgarian_split_squat', 'squat', 'standing_calf_raise', 'side_bend'],
+  pushA: ['push_up', 'dumbbell_shoulder_press', 'lateral_raise', 'overhead_tricep_ext'],
+  pushB: ['dumbbell_shoulder_press', 'push_up', 'overhead_tricep_ext'],
+  pullA: ['single_arm_db_row', 'rear_delt_fly', 'bicep_curl', 'crunch'],
+  pullB: ['single_arm_db_row', 'rear_delt_fly', 'hammer_curl', 'side_bend'],
+};
+
+const BODYWEIGHT = {
+  fullA: ['squat', 'push_up', 'chin_up', 'crunch'],
+  fullB: ['chin_up', 'squat', 'pike_push_up', 'hanging_leg_raise', 'side_bend'],
+  upperA: ['push_up', 'chin_up', 'pike_push_up'],
+  upperB: ['chin_up', 'push_up', 'hanging_leg_raise'],
+  lowerA: ['squat', 'jumping_jack', 'crunch'],
+  lowerB: ['squat', 'jumping_jack', 'side_bend'],
+  pushA: ['push_up', 'pike_push_up', 'crunch'],
+  pushB: ['pike_push_up', 'push_up', 'side_bend'],
+  pullA: ['chin_up', 'hanging_leg_raise', 'side_bend'],
+  pullB: ['chin_up', 'hanging_leg_raise', 'crunch'],
+};
+
+const TEMPLATES = { gym: GYM, dumbbell: DUMBBELL, bodyweight: BODYWEIGHT };
+
+// 稳定训练优先安排肩胛控制、单腿支撑和核心训练。家庭版用可用器械替换绳索动作。
+function postureSessions(equipment) {
+  const gym = equipment === 'gym';
+  if (equipment === 'bodyweight') {
+    return {
+      ...BODYWEIGHT,
+      lowerA: ['squat', 'side_bend', 'crunch'],
+      lowerB: ['squat', 'hanging_leg_raise', 'side_bend'],
+    };
+  }
+  const hips = gym ? 'hip_thrust' : 'forward_lunge';
+  const pull = gym ? 'face_pull' : 'rear_delt_fly';
+  const row = gym ? 'rear_delt_fly' : 'single_arm_db_row';
+  const push = gym ? 'cable_fly' : 'push_up';
+  const core = gym ? 'pallof_press' : 'side_bend';
+  const abs = gym ? 'hanging_leg_raise' : 'crunch';
+  return {
+    fullA: [pull, push, 'bulgarian_split_squat', hips, core],
+    fullB: [row, 'push_up', 'forward_lunge', 'standing_calf_raise', abs],
+    upperA: [pull, push, row, core],
+    upperB: [row, 'push_up', pull, abs],
+    lowerA: ['bulgarian_split_squat', hips, 'standing_calf_raise', 'crunch'],
+    lowerB: [hips, 'squat', 'standing_calf_raise', core],
+  };
+}
+
+// 高频计划把周训练量分散到更多训练日，优先保留主项的组数。
+function sessionSets(id, index, main, goal, days) {
+  if (goal === 'rehab_posture') {
+    if (days <= 4) return index < 2 ? 3 : 2;
+    return days === 6 && index >= 2 ? 1 : 2;
+  }
+  if (goal === 'fat_loss') {
+    if (days <= 3 && main) return 3;
+    return days >= 5 && index >= 2 ? 1 : 2;
+  }
+  if (id === 'standing_calf_raise') return days <= 3 ? 4 : 3;
+  if (days >= 5) {
+    if (index === 0 && id !== 'squat') return 3;
+    return index < 2 ? 2 : 1;
+  }
+  if (days === 4) return main ? 3 : 2;
+  if (goal === 'strength') return main ? 4 : 2;
+  if (days === 2 && ['bench_press', 'barbell_row', 'lat_pulldown'].includes(id)) return 4;
+  return Math.min(3, EXERCISES[id].sets);
+}
+
+function sessionItems(key, templates, { goal, equipment, daysPerWeek }) {
+  const ids = [...(templates[key] ?? templates[key.replace('legs', 'lower')])];
+  if (goal === 'fat_loss') {
+    if (/^(full|lower|legs)/.test(key) && !ids.includes('jumping_jack')) ids.push('jumping_jack');
+    if (equipment === 'gym' && key === 'pushB') ids[1] = 'pike_push_up';
+  }
+
+  return ids.map((id, index) => {
+    const base = EXERCISES[id];
+    const main = index < 2 && (base.sets >= 4 || base.restSec >= 90);
+    const sets = sessionSets(id, index, main, goal, daysPerWeek);
+    if (goal === 'strength') {
+      return makeWorkoutItem(id, {
+        sets, reps: main ? 5 : 8, restSec: main ? 180 : 120,
+        note: main ? '选择能稳定完成目标次数的较大负重。' : '',
+      });
+    }
+    if (goal === 'fat_loss') return makeWorkoutItem(id, { sets, reps: main ? 12 : 15, restSec: 60 });
+    if (goal === 'rehab_posture') {
+      return makeWorkoutItem(id, { sets, reps: 12, restSec: 60, note: '控制节奏，保持动作稳定。' });
+    }
+    return makeWorkoutItem(id, { sets, reps: Math.min(12, base.reps), restSec: 90 });
+  });
+}
+
+export function generatePlan({ goal = 'hypertrophy', daysPerWeek = 4, equipment = 'gym' } = {}) {
+  const option = GOAL_OPTIONS.find(entry => entry.id === goal);
+  if (!option || !hasOption(EQUIPMENT_OPTIONS, equipment)) throw new Error('训练目标或器械类型无效。');
+  daysPerWeek = Number(daysPerWeek);
+  if (!Number.isInteger(daysPerWeek) || !SCHEDULES[daysPerWeek]) throw new Error('每周训练天数应为 2 至 6 天。');
+
+  const posture = goal === 'rehab_posture';
+  const split = posture ? '肩髋稳定' : ['全身', '推拉腿', '上下肢', '推拉腿与上下肢', '双循环推拉腿'][daysPerWeek - 2];
+  const plan = createBlankPlan(`${option.label} · 每周${daysPerWeek}练 · ${split}`);
+  Object.assign(plan, { goal, equipment, daysPerWeek });
+  // 稳定训练保持上下肢交替，奇数天以全身训练收尾。
+  let schedule = SCHEDULES[daysPerWeek];
+  if (posture && daysPerWeek >= 3) {
+    schedule = {
+      3: ['upperA', null, 'lowerA', null, 'fullB'],
+      4: SCHEDULES[4],
+      5: ['upperA', 'lowerA', null, 'upperB', 'lowerB', null, 'fullA'],
+      6: ['upperA', 'lowerA', 'upperB', 'lowerB', 'upperA', 'lowerA'],
+    }[daysPerWeek];
+  }
+  const templates = posture ? postureSessions(equipment) : TEMPLATES[equipment];
+  schedule.forEach((key, index) => {
+    if (!key) return;
+    const day = plan.days[index];
+    day.title = posture ? `${TITLES[key]} · 稳定训练` : TITLES[key];
+    day.isRest = false;
+    day.items = sessionItems(key, templates, plan);
+  });
+  return plan;
+}
+
+// 由 human-muscle-rig.json 的 clips[].use 合并左右侧，仅保留容量分组内的肌肉。
+const CLIP_VOLUME_MAP = {
+  side_bend: {
+    drives: { external_oblique: 1, internal_oblique: 0.91, quadratus_lumborum: 0.6 },
+    assists: { erector_spinae: 0.3 },
+    holds: { rectus_abdominis: 0.46, transversus_abdominis: 0.24, gluteus_medius: 0.43 },
+  },
+  chin_up: {
+    drives: {
+      latissimus_dorsi: 1, pectoralis_major_sternocostal: 0.66, biceps_brachii_long: 0.6,
+      biceps_brachii_short: 0.6, brachialis: 0.93,
+    },
+    assists: { pectoralis_major_abdominal: 0.53, trapezius_lower: 0.3, rhomboids: 0.44, teres_major: 0.61 },
+    holds: { rectus_abdominis: 0.54, gluteus_maximus: 0.23 },
+  },
+  push_up: {
+    drives: {
+      pectoralis_major_clavicular: 0.6, pectoralis_major_sternocostal: 0.84, deltoid_anterior: 1,
+      triceps_long: 0.6, triceps_lateral: 0.9, triceps_medial: 0.86,
+    },
+    assists: { serratus_anterior: 0.73, pectoralis_major_abdominal: 0.6, pectoralis_minor: 0.3 },
+    holds: {
+      rectus_abdominis: 0.52, external_oblique: 0.45, internal_oblique: 0.25, transversus_abdominis: 0.25,
+      erector_spinae: 0.25, gluteus_maximus: 0.25,
+    },
+  },
+  jumping_jack: {
+    drives: {
+      deltoid_lateral: 0.71, gluteus_medius: 0.6, rectus_femoris: 0.6, vastus_lateralis: 0.6,
+      vastus_medialis: 0.6, vastus_intermedius: 0.6, gastrocnemius_medial: 0.62, gastrocnemius_lateral: 0.6,
+      soleus: 1,
+    },
+    assists: {
+      latissimus_dorsi: 0.3, pectoralis_major_clavicular: 0.3, pectoralis_major_sternocostal: 0.3,
+      pectoralis_major_abdominal: 0.3, teres_major: 0.36, trapezius_upper: 0.75, deltoid_anterior: 0.3,
+      supraspinatus: 0.48, gluteus_maximus: 0.3, gluteus_minimus: 0.3, adductor_longus: 0.3,
+      adductor_magnus: 0.3, gracilis: 0.3,
+    },
+    holds: { rectus_abdominis: 0.25, external_oblique: 0.25, erector_spinae: 0.27 },
+  },
+  pike_push_up: {
+    drives: {
+      deltoid_anterior: 0.74, deltoid_lateral: 1, triceps_long: 0.6, triceps_lateral: 0.86,
+      triceps_medial: 0.82,
+    },
+    assists: {
+      serratus_anterior: 0.75, pectoralis_major_clavicular: 0.49, trapezius_lower: 0.3, trapezius_upper: 0.75,
+    },
+    holds: {
+      rectus_abdominis: 0.25, supraspinatus: 0.25, infraspinatus: 0.25, teres_minor: 0.25,
+      subscapularis: 0.25,
+    },
+  },
+  squat: {
+    drives: {
+      gluteus_maximus: 0.83, vastus_lateralis: 1, vastus_medialis: 0.74, vastus_intermedius: 0.6,
+      adductor_magnus: 0.61,
+    },
+    assists: {
+      gluteus_medius: 0.3, rectus_femoris: 0.56, adductor_longus: 0.46, gastrocnemius_medial: 0.3,
+      gastrocnemius_lateral: 0.3, soleus: 0.36,
+    },
+    holds: {
+      rectus_abdominis: 0.25, transversus_abdominis: 0.25, serratus_anterior: 0.32, erector_spinae: 0.65,
+      trapezius_upper: 0.39, deltoid_anterior: 0.38, biceps_femoris_long: 0.25, semitendinosus: 0.25,
+      semimembranosus: 0.52, tibialis_anterior: 0.25,
+    },
+  },
+};
+
+const BUCKET_BY_BASE = new Map();
+const GROUP_BASES = new Map(VOLUME_LANDMARKS.map(bucket => [bucket.id, bucket.bases]));
+for (const bucket of VOLUME_LANDMARKS) {
+  for (const base of bucket.bases) BUCKET_BY_BASE.set(base, bucket);
+}
+
+// 动作库的部分肌群名称对应多个肌头。单独给出的肌肉基名始终优先。
+const MUSCLE_GROUPS = {
+  pectoralis_major: ['pectoralis_major_clavicular', 'pectoralis_major_sternocostal', 'pectoralis_major_abdominal'],
+  deltoid: ['deltoid_anterior', 'deltoid_lateral', 'deltoid_posterior'],
+  trapezius: ['trapezius_upper', 'trapezius_middle', 'trapezius_lower'],
+  infraspinatus_teres_minor: ['infraspinatus', 'teres_minor'],
+  biceps_brachii: ['biceps_brachii_long', 'biceps_brachii_short'],
+  triceps_brachii: GROUP_BASES.get('triceps'),
+  quadriceps: GROUP_BASES.get('quads'),
+  gastrocnemius: ['gastrocnemius_medial', 'gastrocnemius_lateral'],
+  obliques: ['external_oblique', 'internal_oblique'],
+  deep_core: ['transversus_abdominis', 'quadratus_lumborum'],
+  hip_adductors: ['adductor_magnus', 'adductor_longus', 'gracilis'],
+  gluteus_minimus_tfl: ['gluteus_minimus'],
+};
+for (const [group, bases] of Object.entries(MUSCLE_GROUPS)) GROUP_BASES.set(group, bases);
+
+function recruitmentCredits(id, exercise) {
+  const credits = new Map();
+  function record(name, credit) {
+    const bases = GROUP_BASES.get(name) ?? [name];
+    for (const base of bases) {
+      if (BUCKET_BY_BASE.has(base)) credits.set(base, Math.max(credits.get(base) ?? 0, credit));
+    }
+  }
+
+  function readRecruitment(recruitment) {
+    for (const role of ['drives', 'assists', 'holds']) {
+      for (const [base, weight] of Object.entries(recruitment?.[role] ?? {})) {
+        const credit = role === 'holds' ? 0.25 : role === 'drives' && weight >= 0.6 ? 1 : 0.5;
+        record(base, credit);
+      }
+    }
+  }
+
+  readRecruitment(exercise?.recruitment);
+  if (!credits.size) readRecruitment(CLIP_VOLUME_MAP[id]);
+  if (!credits.size && exercise?.primaryBase) record(exercise.primaryBase, 1);
+  if (!credits.size && exercise?.primaryMuscleGroup) record(exercise.primaryMuscleGroup, 1);
+  if (!credits.size) record(EXERCISES[id].primaryBase, 1);
+  return credits;
+}
+
+function volumeStatus(sets, bucket, daily) {
+  if (sets === 0) return 'none';
+  if (daily ? sets <= 2.5 : sets < (bucket.mev || 2)) return 'low';
+  if (sets <= (daily ? 7 : bucket.mav)) return 'optimal';
+  if (sets <= (daily ? 10 : bucket.mrv)) return 'high';
+  return 'excess';
+}
+
+const HOME_EXERCISES = {
+  bodyweight: new Set([...Object.values(BODYWEIGHT).flat(), 'chest_dip']),
+  dumbbell: new Set([...Object.values(DUMBBELL).flat(), 'jumping_jack']),
+};
+
+export function computePlanVolume(plan, exercisesMap, dayIndex = null) {
+  const daily = dayIndex !== null;
+  if (daily && (!Number.isInteger(dayIndex) || dayIndex < 0 || dayIndex > 6)) {
+    throw new Error('日期索引应为 0 至 6。');
+  }
+  const volumeByBase = new Map();
+  for (const [base, bucket] of BUCKET_BY_BASE) {
+    volumeByBase.set(base, { sets: 0, status: 'none', bucketId: bucket.id });
+  }
+  const totals = new Map();
+  let totalSets = 0;
+  let totalCompletedSets = 0;
+
+  const days = daily ? [plan.days[dayIndex]] : plan.days;
+  for (const day of days) {
+    // 切换休息日时编辑器会保留原动作，恢复训练后再纳入统计。
+    if (day?.isRest) continue;
+    for (const item of day?.items ?? []) {
+      const id = item.exerciseId;
+      if (!validExercise(id)) continue;
+      const sets = numberInRange(item.sets, 0, 0, 100);
+      totalSets += sets;
+      totalCompletedSets += completedList(item.completedSets, sets).length;
+      const exercise = exercisesMap instanceof Map ? exercisesMap.get(id) : exercisesMap?.[id];
+      const credits = recruitmentCredits(id, exercise);
+
+      // 各肌头独立着色。同一组在同一肌群只取最高贡献，避免多肌头重复计数。
+      const perBucket = new Map();
+      for (const [base, credit] of credits) {
+        const entry = volumeByBase.get(base);
+        entry.sets += sets * credit;
+        perBucket.set(entry.bucketId, Math.max(perBucket.get(entry.bucketId) ?? 0, credit));
+      }
+      for (const [bucketId, credit] of perBucket) {
+        totals.set(bucketId, (totals.get(bucketId) ?? 0) + sets * credit);
+      }
+    }
+  }
+
+  const available = HOME_EXERCISES[plan.equipment];
+  const buckets = VOLUME_LANDMARKS.map(bucket => {
+    const sets = totals.get(bucket.id) ?? 0;
+    for (const base of bucket.bases) {
+      const entry = volumeByBase.get(base);
+      entry.status = volumeStatus(entry.sets, bucket, daily);
+    }
+    return {
+      ...bucket,
+      suggestedExercises: bucket.suggestedExercises.filter(id => !available || available.has(id)),
+      sets,
+      status: volumeStatus(sets, bucket, daily),
+      ratio: Math.min(1, sets / (daily ? 10 : bucket.mrv)),
+    };
+  });
+
+  // MEV 为零的辅助分组没有必补目标。单日预览以 3 组为参考。
+  const gaps = buckets
+    .filter(bucket => bucket.mev > 0 && (daily ? bucket.sets <= 2.5 : bucket.sets < bucket.mev))
+    .map(bucket => ({
+      ...bucket,
+      deficit: (daily ? 3 : bucket.mev) - bucket.sets,
+    }))
+    .sort((a, b) => b.deficit - a.deficit || b.mev - a.mev);
+
+  return { totalSets, totalCompletedSets, buckets, volumeByBase, gaps };
+}
+
+export function exportPlanJSON(plan) {
+  return JSON.stringify(plan, null, 2);
+}
+
+// 导入建立独立副本。本地恢复保留稳定标识，方便界面继续编辑原计划。
+function readPlan(raw, restore = false) {
+  if (!Array.isArray(raw?.days) || raw.days.length !== 7) {
+    throw new Error('计划必须包含周一至周日共 7 天的记录。');
+  }
+  const plan = createBlankPlan(raw.name);
+  if (restore) {
+    plan.id = cleanText(raw.id, plan.id, 128);
+    if (typeof raw.updatedAt === 'string' || Number.isFinite(raw.updatedAt)) {
+      const date = new Date(raw.updatedAt);
+      if (Number.isFinite(date.getTime())) plan.updatedAt = date.toISOString();
+    }
+  }
+  if (hasOption(GOAL_OPTIONS, raw.goal)) plan.goal = raw.goal;
+  if (hasOption(EQUIPMENT_OPTIONS, raw.equipment)) plan.equipment = raw.equipment;
+  plan.daysPerWeek = numberInRange(raw.daysPerWeek, 4, 2, 6);
+
+  const seenDays = new Set();
+  const seenItems = new Set();
+  raw.days.forEach((source, position) => {
+    const index = source?.index ?? position;
+    if (!Number.isInteger(index) || index < 0 || index > 6 || seenDays.has(index)) {
+      throw new Error('计划中的日期索引无效或重复。');
+    }
+    seenDays.add(index);
+    const day = plan.days[index];
+    if (!Array.isArray(source?.items)) throw new Error(`${day.label}缺少有效的动作列表。`);
+    day.items = source.items.map((item, i) => {
+      if (!validExercise(item?.exerciseId)) {
+        throw new Error(`${day.label}第 ${i + 1} 个动作编号无效，请检查动作库。`);
+      }
+      const result = makeWorkoutItem(item.exerciseId, item);
+      if (restore) {
+        const uid = cleanText(item.uid, result.uid, 128);
+        if (!seenItems.has(uid)) result.uid = uid;
+        seenItems.add(result.uid);
+      }
+      return result;
+    });
+    day.isRest = typeof source.isRest === 'boolean' ? source.isRest : day.items.length === 0;
+    day.title = cleanText(source.title, day.isRest ? '休息日' : '训练日', 120);
+    if (!day.isRest && day.title === '休息日') day.title = '训练日';
+  });
+  return plan;
+}
+
+export function importPlanJSON(jsonStr) {
+  let raw;
+  try {
+    raw = JSON.parse(jsonStr);
+  } catch {
+    throw new Error('无法解析计划，请检查 JSON 格式。');
+  }
+  return readPlan(raw);
+}
+
+export function savePlannerState(state) {
+  try {
+    const { activePlanId, plans } = state;
+    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify({ activePlanId, plans }));
+    return true;
+  } catch {
+    // 隐私模式、存储配额不足或不可序列化时，调用方仍可保留内存中的计划。
+    return false;
+  }
+}
+
+export function loadPlannerState() {
+  const plans = [];
+  const ids = new Set();
+  let activePlanId;
+  try {
+    const saved = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY));
+    if (Array.isArray(saved?.plans)) {
+      activePlanId = saved.activePlanId;
+      for (const raw of saved.plans) {
+        try {
+          const plan = readPlan(raw, true);
+          if (ids.has(plan.id)) plan.id = newId();
+          ids.add(plan.id);
+          plans.push(plan);
+        } catch {
+          // 一份损坏的计划不应影响其他计划。
+        }
+      }
+    }
+  } catch {
+    // 首次启动、存储被禁用或内容损坏时使用默认计划。
+  }
+
+  if (plans.length) {
+    return { activePlanId: ids.has(activePlanId) ? activePlanId : plans[0].id, plans };
+  }
+  const plan = generatePlan();
+  const state = { activePlanId: plan.id, plans: [plan] };
+  savePlannerState(state);
+  return state;
+}

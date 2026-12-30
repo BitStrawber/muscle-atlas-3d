@@ -27,6 +27,21 @@ const COLOR_HEAT_ECCENTRIC = [118, 78, 198];    // Eccentric active cool indigo-
 const COLOR_HEAT_ASSIST = [214, 134, 48];       // Synergist warm amber
 const COLOR_HEAT_HOLD = [66, 126, 202];         // Stabilizer cool slate-blue
 
+// Planner weekly/daily volume heatmap colors (Schoenfeld / RP Landmarks)
+const COLOR_VOL_NONE = [48, 58, 76];            // 0 sets — cool dark slate
+const COLOR_VOL_LOW = [56, 152, 224];           // < MEV — sky blue (under-trained)
+const COLOR_VOL_OPT = [16, 185, 129];           // MEV..MAV — vivid emerald (sweet spot)
+const COLOR_VOL_HIGH = [245, 158, 11];          // MAV..MRV — warm amber (high load)
+const COLOR_VOL_EXCESS = [239, 68, 68];         // > MRV — bright coral (overreach)
+
+// Subtle per-head warmth/luminance accents so multi-head selections separate cleanly!
+const MULTI_HEAD_TINTS = [
+  [234, 68, 62],
+  [216, 98, 58],
+  [200, 56, 102],
+  [238, 132, 60],
+];
+
 // Precompute vertical shading row ramp (rows 0..7)
 function clampByte(v) {
   return v < 0 ? 0 : v > 255 ? 255 : v | 0;
@@ -163,20 +178,24 @@ export class PaletteEngine {
       peeledBases,        // Set of superficial muscle bases to peel away (alpha = 0!)
       hoveredBase,        // string | null
       recruitByBase,      // Map<base, { role, weight }>
+      volumeByBase,       // Map<base, { sets, status, bucketId }>
       phaseMode,          // 'static' | 'concentric' | 'eccentric' | 'isometric'
       pulse,              // 0..1 gentle contraction pulse
     } = opts;
 
     const isIsolate = viewMode === 'isolate' || viewMode === 'xray';
     const hasSelection = selectedBases && selectedBases.size > 0;
+    const selectedOrder = hasSelection ? [...selectedBases] : [];
     const bgColor = isIsolate
       ? COLOR_MUSCLE_ISOLATE_BG
+      : mode === 'planner'
+      ? COLOR_VOL_NONE
       : mode === 'movement'
       ? [76, 50, 58]
       : hasSelection
       ? COLOR_MUSCLE_MUTED
       : COLOR_MUSCLE_NATURAL;
-    const bgShade = isIsolate ? 0.50 : 0.40;
+    const bgShade = isIsolate ? 0.50 : mode === 'planner' ? 0.56 : 0.40;
     const tmp = this._tmpRGB;
 
     this.peeledCells.clear();
@@ -187,7 +206,8 @@ export class PaletteEngine {
       const cell = s.cell;
       const base = s.base;
       const isSelected = selectedBases && selectedBases.has(base);
-      const isPeeled = !isSelected && peeledBases && peeledBases.has(base);
+      // Explicit hiding/peeling strictly takes precedence over selection!
+      const isPeeled = Boolean(peeledBases && peeledBases.has(base));
 
       // Update pick texture alpha for surgical pass-through clicking!
       const pi = cell * 4;
@@ -206,7 +226,27 @@ export class PaletteEngine {
 
       const isHovered = hoveredBase && base === hoveredBase;
 
-      if (mode === 'movement' && recruitByBase) {
+      if (mode === 'planner' && volumeByBase) {
+        const vol = volumeByBase.get(base);
+        if (vol && vol.status !== 'none') {
+          let target = COLOR_VOL_LOW;
+          let glow = 0.16;
+          if (vol.status === 'optimal') { target = COLOR_VOL_OPT; glow = 0.24; }
+          else if (vol.status === 'high') { target = COLOR_VOL_HIGH; glow = 0.28; }
+          else if (vol.status === 'excess') { target = COLOR_VOL_EXCESS; glow = 0.34; }
+          lerpRGB(tmp, COLOR_VOL_NONE, target, isSelected ? 1.0 : 0.84);
+          if (isHovered) lerpRGB(tmp, tmp, [255, 255, 255], 0.28);
+          if (isSelected) glow += 0.16;
+          this._writeCell(this.albedoData, cell, tmp[0], tmp[1], tmp[2], 255, 0.62);
+          this._writeCell(this.emissiveData, cell, target[0] * glow, target[1] * glow, target[2] * glow, 255, 0.58);
+          continue;
+        }
+        if (isSelected) {
+          this._writeCell(this.albedoData, cell, 96, 125, 168, 255, 0.62);
+          this._writeCell(this.emissiveData, cell, 36, 72, 118, 255, 0.55);
+          continue;
+        }
+      } else if (mode === 'movement' && recruitByBase) {
         const rec = recruitByBase.get(base);
         if (rec) {
           const intensity = Math.min(1, rec.weight);
@@ -238,11 +278,13 @@ export class PaletteEngine {
         }
       } else {
         if (isSelected) {
-          if (isHovered) lerpRGB(tmp, COLOR_MUSCLE_SELECTED, COLOR_MUSCLE_HOVER, 0.3);
-          else { tmp[0] = COLOR_MUSCLE_SELECTED[0]; tmp[1] = COLOR_MUSCLE_SELECTED[1]; tmp[2] = COLOR_MUSCLE_SELECTED[2]; }
+          const headIdx = selectedOrder.length > 1 ? selectedOrder.indexOf(base) : -1;
+          const baseCol = headIdx >= 0 ? MULTI_HEAD_TINTS[headIdx % MULTI_HEAD_TINTS.length] : COLOR_MUSCLE_SELECTED;
+          if (isHovered) lerpRGB(tmp, baseCol, COLOR_MUSCLE_HOVER, 0.3);
+          else { tmp[0] = baseCol[0]; tmp[1] = baseCol[1]; tmp[2] = baseCol[2]; }
           const glow = 0.16 + 0.08 * pulse;
           this._writeCell(this.albedoData, cell, tmp[0], tmp[1], tmp[2], 255, 0.62);
-          this._writeCell(this.emissiveData, cell, 220 * glow, 68 * glow, 52 * glow, 255, 0.55);
+          this._writeCell(this.emissiveData, cell, tmp[0] * glow, tmp[1] * glow, tmp[2] * glow, 255, 0.55);
           continue;
         }
         if (siblingBases && siblingBases.has(base)) {

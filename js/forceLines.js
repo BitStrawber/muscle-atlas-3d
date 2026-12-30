@@ -16,8 +16,8 @@ const CELLS = 512;
 const STATION_COUNT = 16;
 const TUBE_SEGMENTS = 32;
 const TUBE_RADIAL = 6;
-const MAX_STRAND_SLOTS = 14;
-const MAX_DART_SLOTS = 28;
+const MAX_STRAND_SLOTS = 18;
+const MAX_DART_SLOTS = 36;
 
 // Precomputed tube index buffer (shared identically by every pooled strand slot!)
 function createSharedTubeIndices() {
@@ -804,6 +804,8 @@ export class ForceLineEngine {
         const rLabel =
           rDir.y > 0.35
             ? '↑ 钢索拉力阻力'
+            : Math.abs(rDir.x) > 0.35
+            ? '← 侧向抗旋转阻力'
             : Math.abs(rDir.z) > 0.35
             ? '← 水平拉力阻力'
             : '↓ 重力阻力方向';

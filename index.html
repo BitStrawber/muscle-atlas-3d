@@ -42,17 +42,20 @@
         </div>
         <div class="brand-text">
           <span class="brand-title">Muscle Atlas <span class="brand-accent">3D</span></span>
-          <span class="brand-sub">BodyParts3D 医学解剖 · 16 动作力线实验室</span>
+          <span class="brand-sub">BodyParts3D 医学解剖 · 33 动作 · 周训练计划</span>
         </div>
       </div>
 
       <!-- Mode Switcher -->
       <nav class="mode-switch" role="tablist" aria-label="学习模式">
         <button class="mode-btn active" data-mode="anatomy" role="tab" aria-selected="true">
-          <span class="mode-dot anatomy"></span>解剖探索
+          <span class="mode-dot anatomy"></span><span class="mode-label-full">解剖探索</span><span class="mode-label-short">解剖</span>
         </button>
         <button class="mode-btn" data-mode="movement" role="tab" aria-selected="false">
-          <span class="mode-dot movement"></span>动作力线演示
+          <span class="mode-dot movement"></span><span class="mode-label-full">动作力线</span><span class="mode-label-short">动作</span>
+        </button>
+        <button class="mode-btn" data-mode="planner" role="tab" aria-selected="false">
+          <span class="mode-dot planner"></span><span class="mode-label-full">训练计划</span><span class="mode-label-short">计划</span>
         </button>
       </nav>
 
@@ -69,6 +72,7 @@
           <button class="chip-toggle active" data-layer="bones" title="切换医学骨骼层">骨骼</button>
           <button class="chip-toggle active" data-layer="connective" title="切换肌腱与筋膜层">肌腱</button>
           <button class="chip-toggle active" data-layer="shell" title="切换头部轮廓层">轮廓</button>
+          <button type="button" class="chip-toggle" id="depthPeelBtn" title="一键隐藏表层覆盖肌，直视深层小肌群与肩袖">剥离表层</button>
           <button type="button" class="chip-toggle install-btn" id="installAppBtn" hidden title="安装为手机/桌面独立 App">安装App</button>
         </div>
       </div>
@@ -139,28 +143,41 @@
             <span class="hud-indicator"></span>
             <span id="activeContextText">胸大肌 · 表面力线观测</span>
           </div>
-          <div class="hud-hint">拖拽旋转/平移 · 双击聚焦肌肉 · 空格播放/暂停 · R 重置视角</div>
+          <button type="button" class="hidden-layers-pill" id="hiddenLayersPill" hidden title="点击恢复所有已隐藏的上层肌肉">
+            <span id="hiddenLayersText">已隐藏 0 块上层肌</span>
+            <span class="hlp-reset">恢复</span>
+          </button>
+          <div class="hud-hint">单指/左键平移 · 双指/右键旋转缩放 · 双击聚焦 · 空格播放 · R 重置</div>
         </div>
 
-        <!-- Legend Overlay (Top-Right — Click to Collapse into Floating Orb) -->
-        <div class="legend-card" id="legendCard" role="button" tabindex="0" aria-expanded="true" aria-label="切换图例显示" title="点击收起图例">
-          <div class="legend-orb-icon" aria-hidden="true">
-            <span class="orb-dot origin"></span>
-            <span class="orb-dot insertion"></span>
-            <span class="orb-dot concentric"></span>
-            <span class="orb-dot eccentric"></span>
+        <!-- Top-Right Floating Orb Stack: Dynamic Legend + 3D Label Collapse Orb -->
+        <div class="viewport-float-stack">
+          <div class="legend-card" id="legendCard" role="button" tabindex="0" aria-expanded="true" aria-label="切换图例显示" title="点击收起图例">
+            <div class="legend-orb-icon" aria-hidden="true">
+              <span class="orb-dot origin"></span>
+              <span class="orb-dot insertion"></span>
+              <span class="orb-dot concentric"></span>
+              <span class="orb-dot eccentric"></span>
+            </div>
+            <div class="legend-body" id="legendBody">
+              <div class="legend-item"><span class="lg-swatch origin"></span>起点 Origin（固定端）</div>
+              <div class="legend-item"><span class="lg-swatch insertion"></span>止点 Insertion（牵拉端）</div>
+              <div class="legend-item"><span class="lg-swatch concentric"></span>向心收缩力线（止点→起点）</div>
+              <div class="legend-item"><span class="lg-swatch eccentric"></span>离心拉长力线（受控回放）</div>
+              <div class="legend-item"><span class="lg-swatch vector"></span>主合力牵拉矢量</div>
+            </div>
           </div>
-          <div class="legend-body" id="legendBody">
-            <div class="legend-item"><span class="lg-swatch origin"></span>起点 Origin（固定端）</div>
-            <div class="legend-item"><span class="lg-swatch insertion"></span>止点 Insertion（牵拉端）</div>
-            <div class="legend-item"><span class="lg-swatch concentric"></span>向心收缩力线（止点→起点）</div>
-            <div class="legend-item"><span class="lg-swatch eccentric"></span>离心拉长力线（受控回放）</div>
-            <div class="legend-item"><span class="lg-swatch vector"></span>主合力牵拉矢量</div>
-          </div>
+          <button type="button" class="orb-btn active" id="pinsOrbBtn" aria-pressed="true" title="收起/显示 3D 力线文字标注">字</button>
         </div>
 
         <!-- Bottom Floating Controls: Camera + Device Ergonomics + Movement Transport -->
         <div class="viewport-controls">
+          <div class="rest-timer-bar" id="restTimerBar" hidden>
+            <span class="rt-dot"></span>
+            <span class="rt-label" id="restTimerLabel">组间休息</span>
+            <span class="rt-time" id="restTimerValue">01:30</span>
+            <button type="button" class="rt-btn" id="restTimerSkipBtn">跳过</button>
+          </div>
           <div class="transport-bar" id="transportBar" hidden>
             <button class="icon-btn play-btn" id="playPauseBtn" title="播放 / 暂停动作演示">
               <span id="playPauseIcon">❚❚</span>
@@ -186,11 +203,12 @@
             <button class="cam-btn" data-cam="focus">聚焦</button>
             <button class="cam-btn" data-cam="reset">重置</button>
             <span class="cam-sep" aria-hidden="true"></span>
-            <button class="cam-btn tool-btn active" id="dragRotateBtn" title="左键/单指拖拽为旋转">旋转</button>
-            <button class="cam-btn tool-btn" id="dragPanBtn" title="左键/单指拖拽为平移（适配触控板）">平移</button>
+            <button class="cam-btn tool-btn active" id="dragPanBtn" title="单指/左键拖拽为平移">平移</button>
+            <button class="cam-btn tool-btn" id="dragRotateBtn" title="单指/左键拖拽为旋转（默认双指/右键旋转缩放）">旋转</button>
             <button class="cam-btn" id="zoomInBtn" title="放大">＋</button>
             <button class="cam-btn" id="zoomOutBtn" title="缩小">－</button>
             <button class="cam-btn tool-btn" id="autoRotateBtn" title="缓慢自动360°环绕展示">⟲ 环绕</button>
+            <button class="cam-btn tool-btn" id="forceDetailBtn" title="切换力线精简主链 / 多肌全链">精简线</button>
           </div>
         </div>
       </section>
@@ -243,6 +261,54 @@
           </div>
         </div>
         <p class="pwa-modal-tip">提示：首次联网加载完成后，全部 3D 骨骼肌肉模型会自动缓存在本机，断网也能流畅打开；请勿在微信内置浏览器中直接安装。</p>
+      </div>
+    </div>
+    <!-- Exercise Picker Modal (for Weekly Planner) -->
+    <div class="pwa-modal" id="exercisePickerModal" role="dialog" aria-modal="true" aria-labelledby="pickerModalTitle" hidden>
+      <div class="pwa-modal-card picker-modal-card">
+        <div class="pwa-modal-head">
+          <div>
+            <h3 id="pickerModalTitle">添加动作到训练日</h3>
+            <p class="picker-sub" id="pickerModalSub">从 33 个标准 3D 动作中自由选择</p>
+          </div>
+          <button type="button" class="drawer-close" id="pickerModalClose" aria-label="关闭">✕</button>
+        </div>
+        <div class="picker-filters">
+          <input type="text" id="pickerSearchInput" placeholder="搜索动作名称、肌群或器械..." autocomplete="off" />
+          <div class="picker-chips" id="pickerFilterChips">
+            <button type="button" class="picker-chip active" data-pregion="all">全部</button>
+            <button type="button" class="picker-chip" data-pregion="chest_shoulder">胸肩</button>
+            <button type="button" class="picker-chip" data-pregion="back">背部</button>
+            <button type="button" class="picker-chip" data-pregion="arms">手臂</button>
+            <button type="button" class="picker-chip" data-pregion="core">核心</button>
+            <button type="button" class="picker-chip" data-pregion="lower">下肢</button>
+          </div>
+        </div>
+        <div class="picker-list" id="pickerExerciseList"></div>
+      </div>
+    </div>
+
+    <!-- Quick Add-to-Plan Modal (from Movement Mode) -->
+    <div class="pwa-modal" id="addToPlanModal" role="dialog" aria-modal="true" aria-labelledby="addPlanTitle" hidden>
+      <div class="pwa-modal-card">
+        <div class="pwa-modal-head">
+          <div>
+            <h3 id="addPlanTitle">加入周训练计划</h3>
+            <p class="picker-sub" id="addPlanExerciseName"></p>
+          </div>
+          <button type="button" class="drawer-close" id="addPlanClose" aria-label="关闭">✕</button>
+        </div>
+        <div class="add-plan-grid">
+          <label>选择训练日
+            <select id="addPlanDaySelect"></select>
+          </label>
+          <div class="add-plan-row">
+            <label>组数 <input type="number" id="addPlanSets" min="1" max="12" value="3" /></label>
+            <label>次数 <input type="text" id="addPlanReps" value="8-12" /></label>
+            <label>休息(秒) <input type="number" id="addPlanRest" min="15" max="300" step="15" value="90" /></label>
+          </div>
+        </div>
+        <button type="button" class="planner-primary-btn" id="addPlanConfirmBtn">确认加入计划</button>
       </div>
     </div>
   </div>

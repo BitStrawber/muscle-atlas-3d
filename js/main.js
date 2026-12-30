@@ -1,10 +1,9 @@
 // Muscle Atlas 3D — Medical-Grade PBR Studio App Controller
 // Features:
-//  - 16 Exercises (9 Procedural Gym Apparatus + 7 Studio-Baked Bodyweight Clips)
-//  - 24 Major & Small/Deep Muscles with Auto Surgical Peeling & Single-Muscle Functional Demos
-//  - < 0.3ms GPU 1x1 Color-ID Picking (passes right through peeled superficial muscles!)
-//  - Zero-GC Pooled Skin-Tight Force Lines + On-Demand 1024px Shadows
-//  - Device-Adapted Trackpad / Mouse / Touch Ergonomics (Rotate/Pan toggle, Zoom +/-, Auto-Turntable)
+//  - 33 Exercises (27 Procedural Gym Apparatus + 6 Studio-Baked Bodyweight Clips) + NSCA/ExRx Form Norms
+//  - 28 Major & Small/Deep Muscles with Interactive Superficial Layer Hiding & Single-Muscle Functional Demos
+//  - Weekly Workout Planner with Smart Templates, Set Check-off, Rest Timer & 3D RP Volume Heatmap
+//  - < 0.3ms GPU 1x1 Color-ID Picking + Zero-GC Force Lines + 1-Finger Pan / 2-Finger Rotate Touch Ergonomics
 
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
@@ -16,16 +15,33 @@ import {
   FITNESS_MUSCLE_MAP,
   BASE_TO_GROUP,
   EXTRA_MUSCLE_ZH,
+  MUSCLE_ZH_BY_BASE,
+  SUPERFICIAL_LAYER_BASES,
   RIGGED_EXERCISES,
   RIGGED_EXERCISE_MAP,
 } from './fitnessCatalog.js';
+import { EXERCISE_FORM_GUIDES } from './formGuides.js';
+import {
+  DAY_LABELS,
+  GOAL_OPTIONS,
+  EQUIPMENT_OPTIONS,
+  VOLUME_LANDMARKS,
+  generatePlan,
+  computePlanVolume,
+  loadPlannerState,
+  savePlannerState,
+  createBlankPlan,
+  exportPlanJSON,
+  importPlanJSON,
+  makeWorkoutItem,
+} from './planner.js';
 import { PaletteEngine } from './paletteEngine.js';
 import { ForceLineEngine } from './forceLines.js';
 import { PoseSolver, GymPropsRig } from './poseSolver.js';
 
 // Application State
 const state = {
-  mode: 'anatomy',                // 'anatomy' | 'movement'
+  mode: 'anatomy',                // 'anatomy' | 'movement' | 'planner'
   viewMode: 'full',               // 'full' | 'isolate' | 'xray'
   regionFilter: 'all',            // 'all' | 'small' | 'chest_shoulder' | 'back' | 'arms' | 'core' | 'lower'
   searchQuery: '',
@@ -35,20 +51,37 @@ const state = {
   customStructureBase: null,
   hoveredStructure: null,
 
-  // Small-muscle interactive lab state (Anatomy Mode)
+  // Interactive superficial layer hiding state (works across ALL modes!)
+  globalPeelDepth: 0,             // 0 = normal, 1 = peel SUPERFICIAL_LAYER_BASES
+  autoPeeledBases: new Set(),     // active coveredBy set when viewing a deep muscle
+  manualHiddenBases: new Set(),   // user-hidden superficial muscle bases
+  manualShownBases: new Set(),    // explicit user-restored bases overriding global peel
   peelSuperficial: false,
   demoActive: false,
   demoPlaying: false,
   demoPhase: 0.25,                // 0..1 smooth oscillation cycle
 
-  // Movement Mode state (16 Exercises)
+  // Movement Mode state (33 Exercises)
   selectedExerciseId: 'bench_press',
   playing: true,
   speed: 0.75,
   repPhase: 0.22,                 // 0..1
+  forceDetail: 'focused',         // 'focused' | 'full'
 
-  // Ergonomics state
-  dragTool: 'rotate',             // 'rotate' | 'pan'
+  // Weekly Planner state
+  plannerState: null,
+  activeDayIndex: 0,
+  plannerHeatmapScope: 'week',    // 'week' | 'day'
+  plannerSelectedBucketId: null,
+  planNavContext: null,           // { dayIndex, itemIdx } | null
+  pickerRegion: 'all',
+  pickerQuery: '',
+
+  // Built-in Rest Countdown Timer
+  restTimer: { remaining: 0, total: 0, intervalId: null, label: '' },
+
+  // Ergonomics state (User-requested default: 1-finger/left-drag PAN, 2-finger/right-drag ROTATE!)
+  dragTool: 'pan',                // 'pan' | 'rotate'
   autoRotate: false,
   legendCollapsed: false,
   mobileDrawer: null,             // null | 'left' | 'right'
@@ -118,6 +151,31 @@ function cacheDom() {
   dom.activeContextText = document.getElementById('activeContextText');
   dom.activeContextBadge = document.getElementById('activeContextBadge');
   dom.legendCard = document.getElementById('legendCard');
+  dom.legendBody = document.getElementById('legendBody');
+  dom.pinsOrbBtn = document.getElementById('pinsOrbBtn');
+  dom.depthPeelBtn = document.getElementById('depthPeelBtn');
+  dom.hiddenLayersPill = document.getElementById('hiddenLayersPill');
+  dom.hiddenLayersText = document.getElementById('hiddenLayersText');
+  dom.forceDetailBtn = document.getElementById('forceDetailBtn');
+  dom.panelHeader = document.querySelector('.panel-left .panel-header');
+  dom.restTimerBar = document.getElementById('restTimerBar');
+  dom.restTimerLabel = document.getElementById('restTimerLabel');
+  dom.restTimerValue = document.getElementById('restTimerValue');
+  dom.restTimerSkipBtn = document.getElementById('restTimerSkipBtn');
+  dom.exercisePickerModal = document.getElementById('exercisePickerModal');
+  dom.pickerModalClose = document.getElementById('pickerModalClose');
+  dom.pickerModalSub = document.getElementById('pickerModalSub');
+  dom.pickerSearchInput = document.getElementById('pickerSearchInput');
+  dom.pickerFilterChips = document.getElementById('pickerFilterChips');
+  dom.pickerExerciseList = document.getElementById('pickerExerciseList');
+  dom.addToPlanModal = document.getElementById('addToPlanModal');
+  dom.addPlanClose = document.getElementById('addPlanClose');
+  dom.addPlanExerciseName = document.getElementById('addPlanExerciseName');
+  dom.addPlanDaySelect = document.getElementById('addPlanDaySelect');
+  dom.addPlanSets = document.getElementById('addPlanSets');
+  dom.addPlanReps = document.getElementById('addPlanReps');
+  dom.addPlanRest = document.getElementById('addPlanRest');
+  dom.addPlanConfirmBtn = document.getElementById('addPlanConfirmBtn');
   dom.drawerBackdrop = document.getElementById('drawerBackdrop');
   dom.dragRotateBtn = document.getElementById('dragRotateBtn');
   dom.dragPanBtn = document.getElementById('dragPanBtn');
@@ -139,7 +197,187 @@ function getMuscleZhName(base, fallbackEn) {
     if (grp.heads.length > 1 && head) return `${grp.name}（${head.name}）`;
     return grp.name;
   }
-  return EXTRA_MUSCLE_ZH[base] || fallbackEn || base;
+  return EXTRA_MUSCLE_ZH[base] || MUSCLE_ZH_BY_BASE[base] || fallbackEn || base;
+}
+
+function getShortMuscleZh(base) {
+  return MUSCLE_ZH_BY_BASE[base] || EXTRA_MUSCLE_ZH[base] || base;
+}
+
+function getActivePlan() {
+  if (!state.plannerState || !state.plannerState.plans.length) return null;
+  return (
+    state.plannerState.plans.find((p) => p.id === state.plannerState.activePlanId) ||
+    state.plannerState.plans[0]
+  );
+}
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function showAppNotice(msg, autoHideMs = 3200) {
+  const toast = document.getElementById('pwaToast');
+  const toastText = document.getElementById('pwaToastText');
+  const toastBtn = document.getElementById('pwaToastBtn');
+  if (!toast || !toastText) return;
+  toastText.textContent = msg;
+  if (toastBtn) toastBtn.hidden = true;
+  toast.hidden = false;
+  if (autoHideMs > 0) setTimeout(() => { toast.hidden = true; }, autoHideMs);
+}
+
+function persistPlanner() {
+  if (!state.plannerState) return;
+  const plan = getActivePlan();
+  if (plan) plan.updatedAt = new Date().toISOString();
+  const ok = savePlannerState(state.plannerState);
+  if (!ok) showAppNotice('⚠️ 本地存储不可用或已满，当前修改可能未保存', 4200);
+}
+
+function getCurrentVolumeSummary() {
+  const plan = getActivePlan();
+  if (!plan) return null;
+  const dayIdx = state.plannerHeatmapScope === 'day' ? state.activeDayIndex : null;
+  return computePlanVolume(plan, RIGGED_EXERCISE_MAP, dayIdx);
+}
+
+function getEffectivePeeledBases() {
+  const out = new Set();
+  if (state.globalPeelDepth === 1) {
+    for (const b of SUPERFICIAL_LAYER_BASES) {
+      if (!state.manualShownBases.has(b)) out.add(b);
+    }
+  }
+  for (const b of state.autoPeeledBases) {
+    if (!state.manualShownBases.has(b)) out.add(b);
+  }
+  for (const b of state.manualHiddenBases) out.add(b);
+  return out;
+}
+
+function updateHiddenLayersUI() {
+  const hiddenCount = getEffectivePeeledBases().size;
+  if (dom.depthPeelBtn) dom.depthPeelBtn.classList.toggle('active', state.globalPeelDepth === 1);
+  if (dom.hiddenLayersPill && dom.hiddenLayersText) {
+    dom.hiddenLayersPill.hidden = hiddenCount === 0;
+    dom.hiddenLayersText.textContent = `已隐藏 ${hiddenCount} 块上层肌`;
+  }
+}
+
+function restoreAllHiddenLayers() {
+  state.globalPeelDepth = 0;
+  state.peelSuperficial = false;
+  state.autoPeeledBases.clear();
+  state.manualHiddenBases.clear();
+  state.manualShownBases.clear();
+  updateHiddenLayersUI();
+  refreshPalette(0);
+  markShadowDirty();
+  renderInspector();
+}
+
+const PINS_STORAGE_KEY = 'muscle_atlas_pins_visible';
+function setPinsVisible(visible, persist = true) {
+  state.layers.pins = Boolean(visible);
+  if (dom.pinsOrbBtn) {
+    dom.pinsOrbBtn.classList.toggle('active', state.layers.pins);
+    dom.pinsOrbBtn.setAttribute('aria-pressed', state.layers.pins ? 'true' : 'false');
+    dom.pinsOrbBtn.setAttribute('title', state.layers.pins ? '收起 3D 力线文字标注' : '显示 3D 力线文字标注');
+  }
+  const topChip = document.querySelector('.chip-toggle[data-layer="pins"]');
+  if (topChip) topChip.classList.toggle('active', state.layers.pins);
+  if (!state.layers.pins && dom.pinsLayer) dom.pinsLayer.innerHTML = '';
+  if (persist) {
+    try { localStorage.setItem(PINS_STORAGE_KEY, state.layers.pins ? '1' : '0'); } catch {}
+  }
+}
+
+function renderLegend() {
+  if (!dom.legendBody) return;
+  if (state.mode === 'planner') {
+    dom.legendBody.innerHTML = `
+      <div class="legend-item"><span class="lg-swatch vol-none"></span>0 组 · 未安排</div>
+      <div class="legend-item"><span class="lg-swatch vol-low"></span>低于 MEV · 偏少</div>
+      <div class="legend-item"><span class="lg-swatch vol-opt"></span>MEV–MAV · 黄金区</div>
+      <div class="legend-item"><span class="lg-swatch vol-high"></span>MAV–MRV · 高负荷</div>
+      <div class="legend-item"><span class="lg-swatch vol-excess"></span>超过 MRV · 易疲劳</div>
+    `;
+  } else {
+    dom.legendBody.innerHTML = `
+      <div class="legend-item"><span class="lg-swatch origin"></span>起点 Origin（固定端）</div>
+      <div class="legend-item"><span class="lg-swatch insertion"></span>止点 Insertion（牵拉端）</div>
+      <div class="legend-item"><span class="lg-swatch concentric"></span>向心收缩力线（止点→起点）</div>
+      <div class="legend-item"><span class="lg-swatch eccentric"></span>离心拉长力线（受控回放）</div>
+      <div class="legend-item"><span class="lg-swatch vector"></span>主合力牵拉矢量</div>
+    `;
+  }
+}
+
+function formatTimer(sec) {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+function playRestChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(1174, ctx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.36);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.38);
+  } catch {}
+}
+
+function stopRestTimer() {
+  if (state.restTimer.intervalId) {
+    clearInterval(state.restTimer.intervalId);
+    state.restTimer.intervalId = null;
+  }
+  state.restTimer.remaining = 0;
+  if (dom.restTimerBar) dom.restTimerBar.hidden = true;
+}
+
+function startRestTimer(seconds, label = '组间休息') {
+  stopRestTimer();
+  const total = Math.max(10, Math.round(Number(seconds) || 90));
+  state.restTimer.remaining = total;
+  state.restTimer.total = total;
+  state.restTimer.label = label;
+  if (dom.restTimerBar) dom.restTimerBar.hidden = false;
+  if (dom.restTimerLabel) dom.restTimerLabel.textContent = label;
+  if (dom.restTimerValue) dom.restTimerValue.textContent = formatTimer(total);
+  state.restTimer.intervalId = setInterval(() => {
+    state.restTimer.remaining -= 1;
+    if (state.restTimer.remaining <= 0) {
+      stopRestTimer();
+      playRestChime();
+      if (dom.restTimerBar) {
+        dom.restTimerLabel.textContent = '✓ 休息结束 · 开始下一组';
+        dom.restTimerValue.textContent = '00:00';
+        dom.restTimerBar.hidden = false;
+        setTimeout(() => { if (!state.restTimer.intervalId && dom.restTimerBar) dom.restTimerBar.hidden = true; }, 3500);
+      }
+      return;
+    }
+    if (dom.restTimerValue) dom.restTimerValue.textContent = formatTimer(state.restTimer.remaining);
+  }, 1000);
 }
 
 // --- Studio Three.js Scene Setup ---
@@ -190,6 +428,9 @@ function initThreeStudio() {
   controls.addEventListener('start', () => {
     camLerp = null;
   });
+
+  // Apply user-preferred touch & mouse gesture swap: 1-finger/left-drag PAN, 2-finger/right-drag ROTATE!
+  setDragTool(state.dragTool);
 
   // Three-Point Studio Medical Lighting
   scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.56));
@@ -484,7 +725,23 @@ function applyViewModeMaterials() {
 
 // --- Active Selection, Peeling & Recruitment Sets ---
 function getActiveSelectionInfo() {
-  const peeledBases = new Set();
+  if (state.mode === 'planner') {
+    const vol = getCurrentVolumeSummary();
+    const selectedBases = new Set();
+    if (state.plannerSelectedBucketId) {
+      const b = VOLUME_LANDMARKS.find((x) => x.id === state.plannerSelectedBucketId);
+      if (b) b.bases.forEach((base) => selectedBases.add(base));
+    }
+    const peeledBases = getEffectivePeeledBases();
+    return {
+      ex: null,
+      recruitByBase: null,
+      volumeByBase: vol ? vol.volumeByBase : new Map(),
+      selectedBases,
+      siblingBases: new Set(),
+      peeledBases,
+    };
+  }
 
   if (state.mode === 'movement') {
     const ex = RIGGED_EXERCISE_MAP[state.selectedExerciseId];
@@ -516,7 +773,8 @@ function getActiveSelectionInfo() {
         }
       }
     }
-    return { ex, recruitByBase, selectedBases: new Set(), siblingBases: new Set(), peeledBases };
+    const peeledBases = getEffectivePeeledBases();
+    return { ex, recruitByBase, volumeByBase: null, selectedBases: new Set(), siblingBases: new Set(), peeledBases };
   }
 
   // Anatomy mode
@@ -535,12 +793,10 @@ function getActiveSelectionInfo() {
           siblingBases.add(h.base);
         }
       }
-      if (state.peelSuperficial && grp.coveredBy) {
-        for (const b of grp.coveredBy) peeledBases.add(b);
-      }
     }
   }
-  return { ex: null, recruitByBase: null, selectedBases, siblingBases, peeledBases };
+  const peeledBases = getEffectivePeeledBases();
+  return { ex: null, recruitByBase: null, volumeByBase: null, selectedBases, siblingBases, peeledBases };
 }
 
 function refreshPalette(pulse = 0) {
@@ -554,16 +810,19 @@ function refreshPalette(pulse = 0) {
     peeledBases: info.peeledBases,
     hoveredBase: state.hoveredStructure ? state.hoveredStructure.base : null,
     recruitByBase: info.recruitByBase,
+    volumeByBase: info.volumeByBase,
     phaseMode: currentPhaseMode,
     pulse,
   });
+  updateHiddenLayersUI();
 }
 
 // --- Pre-sample Strain Curve & Dynamic Auto-Camera Bounding Box (works for BOTH procedural & clip exercises!) ---
 function computeExerciseProfile(exercise) {
   if (!forceEngine || !poseSolver) return null;
   const cells = paletteEngine.cellsByBase.get(exercise.primaryBase) || [];
-  const leftCell = cells.find((c) => paletteEngine.structuresByCell.get(c)?.side === 'left') ?? cells[0];
+  const prefSide = exercise.workingSide || 'left';
+  const leftCell = cells.find((c) => paletteEngine.structuresByCell.get(c)?.side === prefSide) ?? cells[0];
   if (leftCell === undefined) return null;
 
   const sampleCount = 56;
@@ -613,12 +872,18 @@ function computeExerciseProfile(exercise) {
   } else if (exercise.prop === 'barbell_flat_bench') {
     box.expandByPoint(new THREE.Vector3(-0.75, 0.42, -0.10));
     box.expandByPoint(new THREE.Vector3(0.75, 1.05, 0.96));
-  } else if (exercise.prop === 'dumbbells_incline_bench') {
+  } else if (exercise.prop === 'dumbbells_incline_bench' || exercise.prop === 'dumbbells_high_bench') {
     box.expandByPoint(new THREE.Vector3(-0.48, 0.42, -0.18));
-    box.expandByPoint(new THREE.Vector3(0.48, 1.42, 0.72));
-  } else if (exercise.prop === 'barbell') {
-    box.expandByPoint(new THREE.Vector3(-0.78, 0.65, 0));
-    box.expandByPoint(new THREE.Vector3(0.78, 1.25, 0));
+    box.expandByPoint(new THREE.Vector3(0.48, 1.56, 0.72));
+  } else if (exercise.prop === 'barbell' || exercise.prop === 'barbell_back_squat' || exercise.prop === 'barbell_hip_thrust') {
+    box.expandByPoint(new THREE.Vector3(-0.78, 0.45, -0.25));
+    box.expandByPoint(new THREE.Vector3(0.78, 1.45, 0.35));
+  } else if (exercise.prop === 'dip_bars') {
+    box.expandByPoint(new THREE.Vector3(-0.38, 0.0, -0.28));
+    box.expandByPoint(new THREE.Vector3(0.38, 1.85, 0.56));
+  } else if (exercise.prop === 'cable_seated_row') {
+    box.expandByPoint(new THREE.Vector3(-0.36, 0.0, -0.24));
+    box.expandByPoint(new THREE.Vector3(0.36, 1.08, 0.92));
   }
 
   box.min.addScalar(-0.14);
@@ -742,14 +1007,20 @@ function zoomStep(factor) {
 function setDragTool(tool) {
   state.dragTool = tool;
   if (tool === 'pan') {
+    // 1-finger / left-drag PAN, 2-finger / right-drag ROTATE + ZOOM
     controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+    controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
     controls.touches.ONE = THREE.TOUCH.PAN;
+    controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
   } else {
+    // Optional classic swap: 1-finger / left-drag ROTATE, 2-finger / right-drag PAN + ZOOM
     controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+    controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
     controls.touches.ONE = THREE.TOUCH.ROTATE;
+    controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
   }
-  dom.dragRotateBtn.classList.toggle('active', tool === 'rotate');
-  dom.dragPanBtn.classList.toggle('active', tool === 'pan');
+  if (dom.dragRotateBtn) dom.dragRotateBtn.classList.toggle('active', tool === 'rotate');
+  if (dom.dragPanBtn) dom.dragPanBtn.classList.toggle('active', tool === 'pan');
 }
 
 // --- Mode Switching & Exercise / Muscle Selection ---
@@ -761,14 +1032,16 @@ function setMode(newMode) {
     btn.setAttribute('aria-selected', active ? 'true' : 'false');
   });
   dom.transportBar.hidden = newMode !== 'movement';
+  if (dom.panelHeader) dom.panelHeader.style.display = newMode === 'planner' ? 'none' : '';
 
-  if (newMode === 'anatomy') {
+  if (newMode === 'anatomy' || newMode === 'planner') {
     if (mixer) mixer.stopAllAction();
     activeAction = null;
     exerciseStrainProfile = null;
     exerciseAutoCamera = null;
     state.demoActive = false;
     state.demoPlaying = false;
+    if (newMode === 'anatomy') state.planNavContext = null;
     currentPhaseMode = 'static';
     if (pullupBarProp) pullupBarProp.visible = false;
     if (gymProps) gymProps.hideAll();
@@ -778,14 +1051,17 @@ function setMode(newMode) {
   } else {
     state.demoActive = false;
     state.demoPlaying = false;
+    renderLegend();
     activateExercise(state.selectedExerciseId);
     return;
   }
 
+  renderLegend();
   refreshPalette(0);
   renderCatalog();
   renderInspector();
-  focusCurrentSelection(false);
+  if (newMode === 'planner') setCameraGoal(20, 10, 2.55, [0, 0.88, 0.08], false);
+  else focusCurrentSelection(false);
 }
 
 function activateExercise(exerciseId) {
@@ -793,12 +1069,16 @@ function activateExercise(exerciseId) {
   if (!ex || !poseSolver) return;
   state.selectedExerciseId = exerciseId;
   state.mode = 'movement';
+  state.autoPeeledBases.clear();
+  state.peelSuperficial = false;
   dom.transportBar.hidden = false;
+  if (dom.panelHeader) dom.panelHeader.style.display = '';
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     const active = btn.dataset.mode === 'movement';
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', active ? 'true' : 'false');
   });
+  renderLegend();
 
   if (mixer) mixer.stopAllAction();
   activeAction = null;
@@ -846,7 +1126,13 @@ function selectMuscleGroup(groupId, headBase = null, focusCam = true) {
   state.selectedHeadBase = headBase;
   state.customStructureBase = null;
   // Auto-peel superficial covering muscles whenever user selects a deep/small muscle!
-  state.peelSuperficial = Boolean(grp.coveredBy && grp.coveredBy.length > 0);
+  state.autoPeeledBases.clear();
+  if (grp.coveredBy && grp.coveredBy.length > 0) {
+    state.peelSuperficial = true;
+    grp.coveredBy.forEach((b) => state.autoPeeledBases.add(b));
+  } else {
+    state.peelSuperficial = false;
+  }
   state.demoActive = false;
   state.demoPlaying = false;
   state.demoPhase = 0.25;
@@ -866,6 +1152,15 @@ function selectMuscleGroup(groupId, headBase = null, focusCam = true) {
 }
 
 function selectAnyStructure(struct) {
+  if (state.mode === 'planner') {
+    const bucket = VOLUME_LANDMARKS.find((b) => b.bases.includes(struct.base));
+    if (bucket) {
+      state.plannerSelectedBucketId = state.plannerSelectedBucketId === bucket.id ? null : bucket.id;
+      refreshPalette(0);
+      renderInspector();
+      return;
+    }
+  }
   const grp = BASE_TO_GROUP[struct.base];
   if (grp) {
     const matchingHead = grp.heads.find((h) => h.base === struct.base);
@@ -873,6 +1168,7 @@ function selectAnyStructure(struct) {
     return;
   }
   state.customStructureBase = struct.base;
+  state.autoPeeledBases.clear();
   state.peelSuperficial = false;
   state.demoActive = false;
   state.demoPlaying = false;
@@ -890,7 +1186,70 @@ function selectAnyStructure(struct) {
 }
 
 // --- Left Catalog & Right Inspector Rendering ---
+function renderPlannerLeft() {
+  const plan = getActivePlan();
+  if (!plan) return '';
+  const planOpts = state.plannerState.plans
+    .map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === plan.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`)
+    .join('');
+  const goalOpts = GOAL_OPTIONS.map((g) => `<option value="${g.id}" ${plan.goal === g.id ? 'selected' : ''}>${g.label}</option>`).join('');
+  const equipOpts = EQUIPMENT_OPTIONS.map((eq) => `<option value="${eq.id}" ${plan.equipment === eq.id ? 'selected' : ''}>${eq.label}</option>`).join('');
+  const dayOpts = [2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${(plan.daysPerWeek || 4) === n ? 'selected' : ''}>每周 ${n} 练</option>`).join('');
+
+  const dayCards = plan.days
+    .map((d, idx) => {
+      const active = idx === state.activeDayIndex ? 'active' : '';
+      const totalSets = d.items.reduce((s, it) => s + (Number(it.sets) || 0), 0);
+      const doneSets = d.items.reduce((s, it) => s + (it.completedSets ? it.completedSets.length : 0), 0);
+      const sub = d.isRest || !d.items.length ? '主动恢复 / 休息日' : `${d.items.length} 个动作 · ${totalSets} 组`;
+      const prog = d.isRest || !totalSets ? '' : `<span class="pdc-progress">${doneSets}/${totalSets}</span>`;
+      return `
+        <div class="planner-day-card ${active}" data-plan-day="${idx}">
+          <div class="pdc-main">
+            <div class="pdc-top"><span class="pdc-day">${DAY_LABELS[idx]}</span><span>${escapeHtml(d.title)}</span></div>
+            <div class="pdc-sub">${sub}</div>
+          </div>
+          ${prog}
+        </div>`;
+    })
+    .join('');
+
+  return `
+    <div class="planner-left-wrap">
+      <div class="planner-card">
+        <div class="planner-card-title"><span>我的周计划</span><span style="color:#6ee7b7">${state.plannerState.plans.length} 套</span></div>
+        <select class="planner-input" id="planSelect">${planOpts}</select>
+        <div class="planner-btn-row">
+          <button type="button" class="planner-ghost-btn" id="newBlankPlanBtn">＋ 空白</button>
+          <button type="button" class="planner-ghost-btn" id="exportPlanBtn">导出 JSON</button>
+          <button type="button" class="planner-ghost-btn" id="importPlanBtn">导入</button>
+        </div>
+        <input type="file" id="importPlanFile" accept=".json,application/json" hidden />
+      </div>
+
+      <div class="planner-card">
+        <div class="planner-card-title"><span>智能生成周训练模板</span><span style="color:var(--text-muted)">RP / NSCA</span></div>
+        <div class="planner-gen-grid">
+          <label>训练目标<select id="genGoalSelect">${goalOpts}</select></label>
+          <label>训练频率<select id="genDaysSelect">${dayOpts}</select></label>
+          <label style="grid-column:1 / -1">可用器械<select id="genEquipSelect">${equipOpts}</select></label>
+        </div>
+        <button type="button" class="planner-primary-btn" id="generatePlanBtn">✨ 一键生成新计划</button>
+      </div>
+
+      <div class="planner-card">
+        <div class="planner-card-title"><span>本周安排（周一至周日）</span><span style="color:var(--text-muted)">点击编辑</span></div>
+        <div class="planner-day-list">${dayCards}</div>
+      </div>
+    </div>`;
+}
+
 function renderCatalog() {
+  if (state.mode === 'planner') {
+    dom.catalogList.innerHTML = renderPlannerLeft();
+    return;
+  }
+
   const q = state.searchQuery.trim().toLowerCase();
   const reg = state.regionFilter;
   let html = '';
@@ -1012,12 +1371,121 @@ function buildClipStrainSVG() {
     </svg>`;
 }
 
+function renderPlannerInspector() {
+  const plan = getActivePlan();
+  if (!plan) return '';
+  const day = plan.days[state.activeDayIndex] || plan.days[0];
+  const vol = getCurrentVolumeSummary();
+  const scopeLabel = state.plannerHeatmapScope === 'day' ? `${DAY_LABELS[state.activeDayIndex]}肌群` : '本周总容量';
+  dom.activeContextText.textContent = `${escapeHtml(plan.name)} · ${scopeLabel}热力图`;
+
+  const statusText = { none: '未练', low: '偏少', optimal: '黄金区', high: '高负荷', excess: '偏多' };
+
+  const itemsHtml = day.isRest
+    ? `<div class="empty-msg">今天是休息日，肌肉在恢复中生长。<br/>点击上方「切换为训练日」即可自由编排动作。</div>`
+    : day.items.length === 0
+    ? `<div class="empty-msg">暂未添加动作，点击「＋ 添加动作」从 33 个标准 3D 动作中选择。</div>`
+    : day.items
+        .map((it, idx) => {
+          const ex = RIGGED_EXERCISE_MAP[it.exerciseId];
+          const exName = ex ? ex.name : it.exerciseId;
+          const setsCount = Math.max(1, Number(it.sets) || 3);
+          const doneArr = Array.isArray(it.completedSets) ? it.completedSets : [];
+          const checks = Array.from({ length: setsCount }, (_, si) => {
+            const isDone = doneArr.includes(si);
+            return `<button type="button" class="set-check-btn ${isDone ? 'done' : ''}" data-toggle-set="${it.uid}:${si}">${isDone ? '✓' : ''} 第${si + 1}组</button>`;
+          }).join('');
+          return `
+            <div class="planner-item-card" data-uid="${it.uid}">
+              <div class="pi-head">
+                <button type="button" class="pi-name" data-open-ex="${it.exerciseId}" data-plan-idx="${idx}" title="点击查看 3D 力线与标准动作">▶ ${exName}</button>
+                <div class="pi-actions">
+                  <button type="button" class="pi-icon-btn" data-move-item="${it.uid}:-1" title="上移">↑</button>
+                  <button type="button" class="pi-icon-btn" data-move-item="${it.uid}:1" title="下移">↓</button>
+                  <button type="button" class="pi-icon-btn del" data-del-item="${it.uid}" title="删除">✕</button>
+                </div>
+              </div>
+              <div class="pi-fields">
+                <label>组数<input type="number" min="1" max="12" step="1" value="${setsCount}" data-edit-field="${escapeHtml(it.uid)}:sets" /></label>
+                <label>次数<input type="text" value="${escapeHtml(it.reps || '8-12')}" data-edit-field="${escapeHtml(it.uid)}:reps" /></label>
+                <label>重量kg<input type="text" value="${escapeHtml(it.weightKg ?? '')}" placeholder="自重" data-edit-field="${escapeHtml(it.uid)}:weightKg" /></label>
+                <label>休息s<input type="number" min="15" max="300" step="15" value="${Number(it.restSec) || 90}" data-edit-field="${escapeHtml(it.uid)}:restSec" /></label>
+              </div>
+              <div class="pi-sets-row">${checks}</div>
+            </div>`;
+        })
+        .join('');
+
+  const volRows = vol
+    ? vol.buckets
+        .map((b) => {
+          const pct = Math.min(100, Math.round((b.sets / Math.max(1, state.plannerHeatmapScope === 'day' ? 10 : b.mrv)) * 100));
+          const active = state.plannerSelectedBucketId === b.id ? 'style="outline:1px solid #10b981"' : '';
+          const gapChips =
+            b.status === 'low' || b.status === 'none'
+              ? `<div class="gap-chip-row">${(b.suggestedExercises || []).slice(0, 3).map((eid) => {
+                  const ex = RIGGED_EXERCISE_MAP[eid];
+                  return ex ? `<button type="button" class="gap-add-btn" data-quick-add="${eid}">＋ ${ex.name}</button>` : '';
+                }).join('')}</div>`
+              : '';
+          const targetStr = state.plannerHeatmapScope === 'day' ? `${b.sets.toFixed(1)} 组` : `${b.sets.toFixed(1)} / ${b.mev}–${b.mav} 组`;
+          return `
+            <div class="vol-row" data-bucket-id="${b.id}" ${active}>
+              <div class="vol-top">
+                <span><strong>${b.name}</strong> <span style="color:var(--text-muted)">${targetStr}</span></span>
+                <span class="vol-badge ${b.status}">${statusText[b.status] || b.status}</span>
+              </div>
+              <div class="vol-track"><div class="vol-fill ${b.status}" style="width:${pct}%"></div></div>
+              ${gapChips}
+            </div>`;
+        })
+        .join('')
+    : '';
+
+  return `
+    <div class="planner-right-wrap">
+      <div class="planner-card">
+        <div class="planner-card-title">
+          <span>${DAY_LABELS[state.activeDayIndex]}训练编辑</span>
+          <span style="color:#6ee7b7">${vol ? `已完成 ${vol.totalCompletedSets}/${vol.totalSets} 组` : ''}</span>
+        </div>
+        <div style="display:flex;gap:6px">
+          <input type="text" class="planner-input" id="planDayTitleInput" value="${escapeHtml(day.title)}" placeholder="如：上肢推 / 背部厚度" />
+          <button type="button" class="planner-ghost-btn" id="toggleRestDayBtn" style="flex:0 0 auto">${day.isRest ? '设为训练日' : '设为休息日'}</button>
+        </div>
+        <div class="planner-btn-row">
+          <button type="button" class="planner-primary-btn" id="openPickerBtn" ${day.isRest ? 'disabled style="opacity:0.45"' : ''}>＋ 添加动作</button>
+        </div>
+        <div class="planner-btn-row">
+          <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'week' ? 'active' : ''}" data-hm-scope="week">3D 本周总容量</button>
+          <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'day' ? 'active' : ''}" data-hm-scope="day">3D 今日肌群</button>
+        </div>
+      </div>
+
+      ${itemsHtml}
+
+      <div class="planner-card">
+        <div class="planner-card-title">
+          <span>${state.plannerHeatmapScope === 'day' ? '今日肌群有效组数' : '周容量平衡（RP MEV–MAV–MRV）'}</span>
+          <span style="color:var(--text-muted)">点击高亮 3D</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px">${volRows}</div>
+      </div>
+    </div>`;
+}
+
 function renderInspector() {
+  if (state.mode === 'planner') {
+    dom.inspectorContent.innerHTML = renderPlannerInspector();
+    return;
+  }
+
   if (state.mode === 'anatomy') {
     if (state.customStructureBase && meta) {
       const s = meta.structures.find((x) => x.base === state.customStructureBase);
       if (s) {
         const zhName = getMuscleZhName(s.base, s.names.en);
+        const isHiddenSelf = state.manualHiddenBases.has(s.base);
         dom.activeContextText.textContent = `${zhName} · 3D 表面力线`;
         dom.inspectorContent.innerHTML = `
           <div class="insp-hero">
@@ -1026,11 +1494,14 @@ function renderInspector() {
               <span class="insp-tag">医学解剖结构</span>
             </div>
             <div class="insp-en">${s.names.en} · <em>${s.names.la || ''}</em></div>
+            <button type="button" class="hide-surface-btn ${isHiddenSelf ? 'active' : ''}" data-toggle-manual-hide="${s.base}">
+              ${isHiddenSelf ? '✓ 已隐藏此肌（点击恢复显示）' : '👁 隐藏此上层肌（观察下方深层）'}
+            </button>
           </div>
           <div class="insp-section">
             <div class="insp-sec-title"><span>3D 实时表面力线分析</span></div>
             <p class="body-copy">已直接基于 BodyParts3D 真实高精度肌肉网格自动提取该肌束中心表面力线，青色箭头显示收缩牵拉方向。</p>
-            <div class="cue-box">💡 提示：切换到左侧「小肌群/深层」标签可一键剥离表层覆盖肌并交互试动常见深层小肌！</div>
+            <div class="cue-box">💡 提示：点击上方「隐藏此上层肌」或顶部「剥离表层」，可直接查看并点击下方的深层小肌群！</div>
           </div>
           <div class="insp-section">
             <div class="insp-sec-title"><span>解剖元数据</span></div>
@@ -1047,7 +1518,8 @@ function renderInspector() {
     if (!m) return;
 
     const activeHead = state.selectedHeadBase ? m.heads.find((h) => h.base === state.selectedHeadBase) : null;
-    dom.activeContextText.textContent = `${m.name} · ${activeHead ? activeHead.name : state.peelSuperficial ? '已剥离表层' : '表面力线观测'}`;
+    const effectivePeeled = getEffectivePeeledBases();
+    dom.activeContextText.textContent = `${m.name} · ${activeHead ? activeHead.name : effectivePeeled.size > 0 ? `已隐藏 ${effectivePeeled.size} 块` : '表面力线观测'}`;
 
     const headPills =
       m.heads.length > 1
@@ -1057,12 +1529,29 @@ function renderInspector() {
           </div>`
         : '';
 
-    // Surgical Peel Toggle Button for deep/small muscles!
-    const peelControl = m.coveredBy && m.coveredBy.length > 0
-      ? `<button class="peel-btn ${state.peelSuperficial ? 'active' : ''}" id="togglePeelBtn">
-          ${state.peelSuperficial ? '✓ 已剥离表层遮挡肌（点击还原）' : '切开 / 剥离表层遮挡肌'}
-        </button>`
-      : '';
+    // Per-covering-muscle interactive hide chips for deep/small muscles!
+    let peelControl = '';
+    if (m.coveredBy && m.coveredBy.length > 0) {
+      const anyHidden = m.coveredBy.some((b) => effectivePeeled.has(b));
+      const chips = m.coveredBy
+        .map((b) => {
+          const isHid = effectivePeeled.has(b);
+          return `<button type="button" class="peel-chip ${isHid ? 'hidden-layer' : ''}" data-toggle-cover="${b}" title="点击单独隐藏/恢复此上层覆盖肌">${isHid ? '已隐 ' : ''}${getShortMuscleZh(b)}</button>`;
+        })
+        .join('');
+      peelControl = `
+        <button class="peel-btn ${anyHidden ? 'active' : ''}" id="togglePeelBtn">
+          ${anyHidden ? '✓ 已隐藏上层遮挡肌（点击一键恢复）' : '切开 / 隐藏全部上层遮挡肌'}
+        </button>
+        <div class="peel-chip-row">${chips}</div>`;
+    } else {
+      const targetBases = state.selectedHeadBase ? [state.selectedHeadBase] : m.heads.map((h) => h.base);
+      const isAllHidden = targetBases.every((b) => effectivePeeled.has(b));
+      peelControl = `
+        <button type="button" class="hide-surface-btn ${isAllHidden ? 'active' : ''}" data-toggle-group-hide="${targetBases.join(',')}">
+          ${isAllHidden ? '✓ 已隐藏此上层肌（点击恢复）' : '👁 隐藏此上层肌（查看下方深层）'}
+        </button>`;
+    }
 
     // Interactive Single-Muscle Functional Action Lab Card!
     const demoCard = m.demoAction
@@ -1179,14 +1668,58 @@ function renderInspector() {
       )
       .join('');
 
+    const fg = EXERCISE_FORM_GUIDES[ex.id] || null;
+    const planNav =
+      state.planNavContext && getActivePlan()
+        ? (() => {
+            const pDay = getActivePlan().days[state.planNavContext.dayIndex];
+            const hasNext = pDay && state.planNavContext.itemIdx + 1 < pDay.items.length;
+            return `<div class="plan-nav-strip">
+              <button type="button" class="plan-nav-btn" id="backToPlanBtn">← 返回${DAY_LABELS[state.planNavContext.dayIndex]}计划</button>
+              ${hasNext ? `<button type="button" class="plan-nav-btn" id="nextPlanExBtn">下一个动作 →</button>` : `<span style="font-size:10.5px;color:#6ee7b7">当日最后一个</span>`}
+            </div>`;
+          })()
+        : '';
+
+    const formGuideHtml = fg
+      ? `<div class="insp-section">
+          <div class="insp-sec-title"><span>NSCA / ExRx 动作规范参考</span><span style="color:#6ee7b7">标准指南</span></div>
+          <div class="form-guide-grid">
+            <div class="fg-cell wide"><span class="fg-label">准备姿态 Setup</span><span class="fg-val">${fg.setup}</span></div>
+            <div class="fg-cell"><span class="fg-label">标准节奏 Tempo</span><span class="fg-val">${fg.tempo}</span></div>
+            <div class="fg-cell"><span class="fg-label">组间休息</span><span class="fg-val">建议 ${fg.restSec} 秒</span></div>
+            <div class="fg-cell wide"><span class="fg-label">呼吸与腹内压</span><span class="fg-val">${fg.breathing}</span></div>
+            <div class="fg-cell wide"><span class="fg-label">最大外力矩峰值</span><span class="fg-val">${fg.biomechPeak}</span></div>
+            <div class="fg-cell"><span class="fg-label">增肌组次</span><span class="fg-val">${fg.repsHypertrophy}</span></div>
+            <div class="fg-cell"><span class="fg-label">力量/稳定</span><span class="fg-val">${fg.repsStrength}</span></div>
+          </div>
+          <div class="error-fix-list">${(fg.commonErrors || []).map((ce) => `<div class="error-fix-card"><span class="ef-wrong">✗ ${ce.wrong}</span><span class="ef-fix">✓ 纠错：${ce.fix}</span></div>`).join('')}</div>
+        </div>`
+      : '';
+
+    const resArrow =
+      ex.resistanceDir[1] > 0.35
+        ? '↑'
+        : Math.abs(ex.resistanceDir[0]) > 0.35
+        ? '←'
+        : Math.abs(ex.resistanceDir[2]) > 0.35
+        ? '←'
+        : '↓';
+
     dom.inspectorContent.innerHTML = `
+      ${planNav}
       <div class="insp-hero">
         <div class="insp-title-row">
           <h2 class="insp-title">${ex.name}</h2>
           <span class="insp-tag" style="background:rgba(6,182,212,0.18);color:#67e8f9;border-color:rgba(6,182,212,0.4)">${ex.type}</span>
         </div>
         <div class="insp-en">${ex.enName} · ${ex.equipmentLabel}</div>
+        <div class="mv-action-strip">
+          <button type="button" class="add-to-plan-btn" id="openAddToPlanBtn">＋ 加入周训练计划</button>
+        </div>
       </div>
+
+      ${formGuideHtml}
 
       <div class="insp-section">
         <div class="insp-sec-title">
@@ -1194,7 +1727,7 @@ function renderInspector() {
           <span style="color:#67e8f9;font-weight:600" id="liveStrainVal">肌长 0.0%</span>
         </div>
         <div class="oi-card" style="border-left-color:#38bdf8">
-          <span class="oi-label">${ex.resistanceDir[1] > 0.35 ? '↑' : Math.abs(ex.resistanceDir[2]) > 0.35 ? '←' : '↓'} 外力阻力与生物力学链</span>
+          <span class="oi-label">${resArrow} 外力阻力与生物力学链</span>
           <span class="oi-text">${ex.resistanceLabel}</span>
         </div>
         <div class="chart-box">${buildClipStrainSVG()}</div>
@@ -1231,9 +1764,11 @@ function update3DPins() {
     const p = forceEngine.livePins[i];
     proj.copy(p.worldPos).project(camera);
     if (proj.z >= -1 && proj.z <= 1 && Math.abs(proj.x) <= 1.15 && Math.abs(proj.y) <= 1.15) {
+      const rawX = (proj.x * 0.5 + 0.5) * rect.width;
+      const rawY = (1 - (proj.y * 0.5 + 0.5)) * rect.height;
       pins.push({
-        x: (proj.x * 0.5 + 0.5) * rect.width,
-        y: (1 - (proj.y * 0.5 + 0.5)) * rect.height,
+        x: Math.max(58, Math.min(rect.width - 58, rawX)),
+        y: Math.max(56, Math.min(rect.height - 118, rawY)),
         cls: p.cls,
         text: p.text,
       });
@@ -1274,40 +1809,46 @@ function update3DPins() {
 
 // --- Clean Clutter-Free Active Cells List ---
 function getActiveForceCells() {
-  if (!paletteEngine) return [];
+  if (!paletteEngine || state.mode === 'planner') return [];
   const info = getActiveSelectionInfo();
+  const peeled = info.peeledBases || new Set();
   const out = [];
 
   if (state.mode === 'movement' && info.recruitByBase) {
-    // Hero primary driver on both sides + top 1 secondary driver on left side only (zero clutter!)
+    // Hero primary driver on both sides + 1 secondary (focused) or up to 4 drivers/assists (full chain)!
     const heroBase = info.ex.primaryBase;
+    const prefSide = info.ex.workingSide || 'left';
     const heroCells = paletteEngine.cellsByBase.get(heroBase) || [];
     for (const c of heroCells) {
       const st = paletteEngine.structuresByCell.get(c);
+      if (peeled.has(st?.base)) continue;
       out.push({
         cell: c,
         role: 'primary',
-        showPins: st?.side === 'left',
+        showPins: st?.side === prefSide,
         label: getMuscleZhName(heroBase, st?.names.en),
       });
     }
 
-    const secondary = [...info.recruitByBase.values()]
-      .filter((r) => r.role === 'drives' && r.base !== heroBase)
-      .sort((a, b) => b.weight - a.weight)[0];
-    if (secondary) {
-      const sCells = paletteEngine.cellsByBase.get(secondary.base) || [];
-      const leftCell = sCells.find((c) => paletteEngine.structuresByCell.get(c)?.side === 'left');
-      if (leftCell !== undefined) {
-        out.push({ cell: leftCell, role: 'secondary', showPins: false });
+    const limit = state.forceDetail === 'full' ? 4 : 1;
+    const extras = [...info.recruitByBase.values()]
+      .filter((r) => (state.forceDetail === 'full' ? r.role !== 'holds' : r.role === 'drives') && r.base !== heroBase && !peeled.has(r.base))
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, limit);
+    for (const sec of extras) {
+      const sCells = paletteEngine.cellsByBase.get(sec.base) || [];
+      const sideCell = sCells.find((c) => paletteEngine.structuresByCell.get(c)?.side === prefSide);
+      if (sideCell !== undefined) {
+        out.push({ cell: sideCell, role: 'secondary', showPins: false });
       }
     }
     return out;
   }
 
-  // Anatomy mode: 1 crisp centerline trajectory per selected head (left pinned, right mirrored)
+  // Anatomy mode: 1 crisp centerline trajectory per visible selected head (left pinned, right mirrored)
   let pinnedOnce = false;
   for (const base of info.selectedBases) {
+    if (peeled.has(base)) continue;
     const cells = paletteEngine.cellsByBase.get(base) || [];
     for (const c of cells) {
       const st = paletteEngine.structuresByCell.get(c);
@@ -1399,14 +1940,44 @@ function bindEvents() {
     });
   });
 
-  document.querySelectorAll('.chip-toggle').forEach((btn) => {
+  document.querySelectorAll('.chip-toggle[data-layer]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const layer = btn.dataset.layer;
+      if (layer === 'pins') {
+        setPinsVisible(!state.layers.pins, true);
+        return;
+      }
       state.layers[layer] = !state.layers[layer];
       btn.classList.toggle('active', state.layers[layer]);
       applyViewModeMaterials();
     });
   });
+
+  if (dom.pinsOrbBtn) {
+    dom.pinsOrbBtn.addEventListener('click', () => setPinsVisible(!state.layers.pins, true));
+  }
+  if (dom.depthPeelBtn) {
+    dom.depthPeelBtn.addEventListener('click', () => {
+      state.globalPeelDepth = state.globalPeelDepth === 1 ? 0 : 1;
+      refreshPalette(0);
+      markShadowDirty();
+      renderInspector();
+    });
+  }
+  if (dom.hiddenLayersPill) {
+    dom.hiddenLayersPill.addEventListener('click', restoreAllHiddenLayers);
+  }
+  if (dom.forceDetailBtn) {
+    dom.forceDetailBtn.addEventListener('click', () => {
+      state.forceDetail = state.forceDetail === 'focused' ? 'full' : 'focused';
+      dom.forceDetailBtn.textContent = state.forceDetail === 'full' ? '全链线' : '精简线';
+      dom.forceDetailBtn.classList.toggle('active', state.forceDetail === 'full');
+      poseDirty = true;
+    });
+  }
+  if (dom.restTimerSkipBtn) {
+    dom.restTimerSkipBtn.addEventListener('click', stopRestTimer);
+  }
 
   document.getElementById('regionTabs').addEventListener('click', (e) => {
     const btn = e.target.closest('.region-tab');
@@ -1421,15 +1992,186 @@ function bindEvents() {
     renderCatalog();
   });
 
+  // Left panel catalog + Planner left actions
   dom.catalogList.addEventListener('click', (e) => {
+    const dayCard = e.target.closest('[data-plan-day]');
+    if (dayCard) {
+      state.activeDayIndex = Number(dayCard.dataset.planDay);
+      state.plannerSelectedBucketId = null;
+      refreshPalette(0);
+      renderCatalog();
+      renderInspector();
+      if (isMobileViewport()) closeMobileDrawers();
+      return;
+    }
+    if (e.target.closest('#generatePlanBtn')) {
+      const goal = document.getElementById('genGoalSelect')?.value || 'hypertrophy';
+      const daysPerWeek = Number(document.getElementById('genDaysSelect')?.value) || 4;
+      const equipment = document.getElementById('genEquipSelect')?.value || 'gym';
+      const newPlan = generatePlan({ goal, daysPerWeek, equipment });
+      state.plannerState.plans.unshift(newPlan);
+      state.plannerState.activePlanId = newPlan.id;
+      state.activeDayIndex = newPlan.days.findIndex((d) => !d.isRest);
+      if (state.activeDayIndex < 0) state.activeDayIndex = 0;
+      persistPlanner();
+      refreshPalette(0);
+      renderCatalog();
+      renderInspector();
+      return;
+    }
+    if (e.target.closest('#newBlankPlanBtn')) {
+      const bp = createBlankPlan(`自定义计划 ${state.plannerState.plans.length + 1}`);
+      state.plannerState.plans.unshift(bp);
+      state.plannerState.activePlanId = bp.id;
+      state.activeDayIndex = 0;
+      persistPlanner();
+      refreshPalette(0);
+      renderCatalog();
+      renderInspector();
+      return;
+    }
+    if (e.target.closest('#exportPlanBtn')) {
+      const plan = getActivePlan();
+      if (!plan) return;
+      const blob = new Blob([exportPlanJSON(plan)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${plan.name.replace(/\s+/g, '_')}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return;
+    }
+    if (e.target.closest('#importPlanBtn')) {
+      document.getElementById('importPlanFile')?.click();
+      return;
+    }
     const card = e.target.closest('.cat-card');
     if (!card) return;
     if (card.dataset.groupId) selectMuscleGroup(card.dataset.groupId, null, true);
-    else if (card.dataset.exerciseId) activateExercise(card.dataset.exerciseId);
+    else if (card.dataset.exerciseId) {
+      state.planNavContext = null;
+      activateExercise(card.dataset.exerciseId);
+    }
     if (isMobileViewport()) closeMobileDrawers();
   });
 
-  // Inspector delegations (heads, peel toggle, single-muscle demo lab, launch exercise)
+  dom.catalogList.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'planSelect') {
+      state.plannerState.activePlanId = e.target.value;
+      state.activeDayIndex = 0;
+      persistPlanner();
+      refreshPalette(0);
+      renderCatalog();
+      renderInspector();
+      return;
+    }
+    if (e.target && e.target.id === 'importPlanFile') {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const imported = importPlanJSON(String(reader.result));
+          state.plannerState.plans.unshift(imported);
+          state.plannerState.activePlanId = imported.id;
+          state.activeDayIndex = 0;
+          persistPlanner();
+          refreshPalette(0);
+          renderCatalog();
+          renderInspector();
+        } catch (err) {
+          alert(`导入失败：${err.message}`);
+        }
+      };
+      reader.readAsText(file);
+    }
+  });
+
+  // Exercise Picker & Quick Add-to-Plan Modals
+  const renderPickerList = () => {
+    if (!dom.pickerExerciseList) return;
+    const q = state.pickerQuery.trim().toLowerCase();
+    const list = RIGGED_EXERCISES.filter((ex) => {
+      if (state.pickerRegion !== 'all' && ex.region !== state.pickerRegion) return false;
+      if (!q) return true;
+      return ex.name.toLowerCase().includes(q) || ex.enName.toLowerCase().includes(q) || ex.equipmentLabel.toLowerCase().includes(q);
+    });
+    dom.pickerExerciseList.innerHTML = list
+      .map(
+        (ex) => `<button type="button" class="picker-item" data-pick-ex="${ex.id}">
+          <div><div><strong>${ex.name}</strong></div><div class="picker-item-sub">${ex.type} · ${ex.equipmentLabel}</div></div>
+          <span class="picker-item-add">＋ 添加</span>
+        </button>`
+      )
+      .join('') || '<div class="empty-msg">未找到匹配动作</div>';
+  };
+
+  if (dom.pickerModalClose) dom.pickerModalClose.addEventListener('click', () => { dom.exercisePickerModal.hidden = true; });
+  if (dom.exercisePickerModal) {
+    dom.exercisePickerModal.addEventListener('click', (e) => {
+      if (e.target === dom.exercisePickerModal) dom.exercisePickerModal.hidden = true;
+      const pick = e.target.closest('[data-pick-ex]');
+      if (pick) {
+        const plan = getActivePlan();
+        const day = plan?.days[state.activeDayIndex];
+        if (day) {
+          day.isRest = false;
+          const fg = EXERCISE_FORM_GUIDES[pick.dataset.pickEx];
+          day.items.push(makeWorkoutItem(pick.dataset.pickEx, fg ? { restSec: fg.restSec } : {}));
+          persistPlanner();
+          refreshPalette(0);
+          renderCatalog();
+          renderInspector();
+        }
+        dom.exercisePickerModal.hidden = true;
+      }
+    });
+  }
+  if (dom.pickerSearchInput) {
+    dom.pickerSearchInput.addEventListener('input', (e) => {
+      state.pickerQuery = e.target.value;
+      renderPickerList();
+    });
+  }
+  if (dom.pickerFilterChips) {
+    dom.pickerFilterChips.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-pregion]');
+      if (!chip) return;
+      state.pickerRegion = chip.dataset.pregion;
+      dom.pickerFilterChips.querySelectorAll('.picker-chip').forEach((c) => c.classList.toggle('active', c === chip));
+      renderPickerList();
+    });
+  }
+
+  if (dom.addPlanClose) dom.addPlanClose.addEventListener('click', () => { dom.addToPlanModal.hidden = true; });
+  if (dom.addToPlanModal) {
+    dom.addToPlanModal.addEventListener('click', (e) => {
+      if (e.target === dom.addToPlanModal) dom.addToPlanModal.hidden = true;
+    });
+  }
+  if (dom.addPlanConfirmBtn) {
+    dom.addPlanConfirmBtn.addEventListener('click', () => {
+      const plan = getActivePlan();
+      if (!plan) return;
+      const dayIdx = Number(dom.addPlanDaySelect.value) || 0;
+      const day = plan.days[dayIdx];
+      if (!day) return;
+      day.isRest = false;
+      if (day.title === '休息日') day.title = '自定义训练日';
+      day.items.push(
+        makeWorkoutItem(state.selectedExerciseId, {
+          sets: Math.max(1, Number(dom.addPlanSets.value) || 3),
+          reps: dom.addPlanReps.value.trim() || '8-12',
+          restSec: Math.max(15, Number(dom.addPlanRest.value) || 90),
+        })
+      );
+      persistPlanner();
+      dom.addToPlanModal.hidden = true;
+    });
+  }
+
+  // Inspector delegations (heads, per-layer peel chips, superficial hide, demo lab, form/planner actions)
   dom.inspectorContent.addEventListener('click', (e) => {
     const headBtn = e.target.closest('.head-pill');
     if (headBtn) {
@@ -1438,10 +2180,217 @@ function bindEvents() {
       renderInspector();
       return;
     }
-    if (e.target.closest('#togglePeelBtn')) {
-      state.peelSuperficial = !state.peelSuperficial;
+    const coverChip = e.target.closest('[data-toggle-cover]');
+    if (coverChip) {
+      const base = coverChip.dataset.toggleCover;
+      const eff = getEffectivePeeledBases();
+      if (eff.has(base)) {
+        state.autoPeeledBases.delete(base);
+        state.manualHiddenBases.delete(base);
+        state.manualShownBases.add(base);
+      } else {
+        state.manualShownBases.delete(base);
+        state.manualHiddenBases.add(base);
+      }
       refreshPalette(0);
       markShadowDirty();
+      renderInspector();
+      return;
+    }
+    const hideSelfBtn = e.target.closest('[data-toggle-manual-hide]');
+    if (hideSelfBtn) {
+      const base = hideSelfBtn.dataset.toggleManualHide;
+      const eff = getEffectivePeeledBases();
+      if (eff.has(base)) {
+        state.manualHiddenBases.delete(base);
+        state.autoPeeledBases.delete(base);
+        state.manualShownBases.add(base);
+      } else {
+        state.manualShownBases.delete(base);
+        state.manualHiddenBases.add(base);
+      }
+      refreshPalette(0);
+      markShadowDirty();
+      renderInspector();
+      return;
+    }
+    const hideGroupBtn = e.target.closest('[data-toggle-group-hide]');
+    if (hideGroupBtn) {
+      const bases = hideGroupBtn.dataset.toggleGroupHide.split(',').filter(Boolean);
+      const eff = getEffectivePeeledBases();
+      const allHidden = bases.every((b) => eff.has(b));
+      bases.forEach((b) => {
+        if (allHidden) {
+          state.manualHiddenBases.delete(b);
+          state.autoPeeledBases.delete(b);
+          state.manualShownBases.add(b);
+        } else {
+          state.manualShownBases.delete(b);
+          state.manualHiddenBases.add(b);
+        }
+      });
+      refreshPalette(0);
+      markShadowDirty();
+      renderInspector();
+      return;
+    }
+    if (e.target.closest('#togglePeelBtn')) {
+      const m = FITNESS_MUSCLE_MAP[state.selectedGroupId];
+      if (m && m.coveredBy) {
+        const eff = getEffectivePeeledBases();
+        const anyHidden = m.coveredBy.some((b) => eff.has(b));
+        if (anyHidden) {
+          m.coveredBy.forEach((b) => {
+            state.autoPeeledBases.delete(b);
+            state.manualHiddenBases.delete(b);
+            state.manualShownBases.add(b);
+          });
+          state.peelSuperficial = false;
+        } else {
+          m.coveredBy.forEach((b) => {
+            state.manualShownBases.delete(b);
+            state.autoPeeledBases.add(b);
+          });
+          state.peelSuperficial = true;
+        }
+      }
+      refreshPalette(0);
+      markShadowDirty();
+      renderInspector();
+      return;
+    }
+    if (e.target.closest('#openAddToPlanBtn')) {
+      const plan = getActivePlan();
+      const ex = RIGGED_EXERCISE_MAP[state.selectedExerciseId];
+      const fg = EXERCISE_FORM_GUIDES[state.selectedExerciseId];
+      if (plan && ex && dom.addToPlanModal) {
+        dom.addPlanExerciseName.textContent = `${ex.name} · ${ex.equipmentLabel}`;
+        dom.addPlanDaySelect.innerHTML = plan.days
+          .map((d, i) => `<option value="${i}" ${i === state.activeDayIndex ? 'selected' : ''}>${DAY_LABELS[i]}（${d.title}）</option>`)
+          .join('');
+        dom.addPlanRest.value = fg ? fg.restSec : 90;
+        dom.addToPlanModal.hidden = false;
+      }
+      return;
+    }
+    if (e.target.closest('#backToPlanBtn')) {
+      state.mode = 'planner';
+      setMode('planner');
+      return;
+    }
+    if (e.target.closest('#nextPlanExBtn') && state.planNavContext) {
+      const day = getActivePlan()?.days[state.planNavContext.dayIndex];
+      const nextIdx = state.planNavContext.itemIdx + 1;
+      if (day && day.items[nextIdx]) {
+        state.planNavContext.itemIdx = nextIdx;
+        activateExercise(day.items[nextIdx].exerciseId);
+      }
+      return;
+    }
+    if (e.target.closest('#openPickerBtn')) {
+      if (dom.exercisePickerModal) {
+        dom.pickerModalSub.textContent = `添加到 ${DAY_LABELS[state.activeDayIndex]}（共 ${RIGGED_EXERCISES.length} 个标准 3D 动作）`;
+        renderPickerList();
+        dom.exercisePickerModal.hidden = false;
+      }
+      return;
+    }
+    if (e.target.closest('#toggleRestDayBtn')) {
+      const day = getActivePlan()?.days[state.activeDayIndex];
+      if (day) {
+        day.isRest = !day.isRest;
+        if (day.isRest) day.title = '休息日';
+        else if (day.title === '休息日') day.title = '自定义训练日';
+        persistPlanner();
+        refreshPalette(0);
+        renderCatalog();
+        renderInspector();
+      }
+      return;
+    }
+    const hmScope = e.target.closest('[data-hm-scope]');
+    if (hmScope) {
+      state.plannerHeatmapScope = hmScope.dataset.hmScope;
+      refreshPalette(0);
+      renderInspector();
+      return;
+    }
+    const openEx = e.target.closest('[data-open-ex]');
+    if (openEx) {
+      state.planNavContext = { dayIndex: state.activeDayIndex, itemIdx: Number(openEx.dataset.planIdx) || 0 };
+      activateExercise(openEx.dataset.openEx);
+      if (isMobileViewport()) closeMobileDrawers();
+      return;
+    }
+    const moveBtn = e.target.closest('[data-move-item]');
+    if (moveBtn) {
+      const [uid, dirStr] = moveBtn.dataset.moveItem.split(':');
+      const day = getActivePlan()?.days[state.activeDayIndex];
+      if (day) {
+        const idx = day.items.findIndex((x) => x.uid === uid);
+        const ni = idx + Number(dirStr);
+        if (idx >= 0 && ni >= 0 && ni < day.items.length) {
+          [day.items[idx], day.items[ni]] = [day.items[ni], day.items[idx]];
+          persistPlanner();
+          renderInspector();
+        }
+      }
+      return;
+    }
+    const delBtn = e.target.closest('[data-del-item]');
+    if (delBtn) {
+      const day = getActivePlan()?.days[state.activeDayIndex];
+      if (day) {
+        day.items = day.items.filter((x) => x.uid !== delBtn.dataset.delItem);
+        persistPlanner();
+        refreshPalette(0);
+        renderCatalog();
+        renderInspector();
+      }
+      return;
+    }
+    const setBtn = e.target.closest('[data-toggle-set]');
+    if (setBtn) {
+      const [uid, siStr] = setBtn.dataset.toggleSet.split(':');
+      const si = Number(siStr);
+      const day = getActivePlan()?.days[state.activeDayIndex];
+      const item = day?.items.find((x) => x.uid === uid);
+      if (item) {
+        if (!Array.isArray(item.completedSets)) item.completedSets = [];
+        const pos = item.completedSets.indexOf(si);
+        if (pos >= 0) item.completedSets.splice(pos, 1);
+        else {
+          item.completedSets.push(si);
+          const ex = RIGGED_EXERCISE_MAP[item.exerciseId];
+          startRestTimer(item.restSec || 90, `${ex ? ex.name : ''} · 休息`);
+        }
+        persistPlanner();
+        renderCatalog();
+        renderInspector();
+      }
+      return;
+    }
+    const quickAdd = e.target.closest('[data-quick-add]');
+    if (quickAdd) {
+      const eid = quickAdd.dataset.quickAdd;
+      const day = getActivePlan()?.days[state.activeDayIndex];
+      if (day) {
+        day.isRest = false;
+        if (day.title === '休息日') day.title = '补齐强化日';
+        const fg = EXERCISE_FORM_GUIDES[eid];
+        day.items.push(makeWorkoutItem(eid, fg ? { restSec: fg.restSec } : {}));
+        persistPlanner();
+        refreshPalette(0);
+        renderCatalog();
+        renderInspector();
+      }
+      return;
+    }
+    const bucketRow = e.target.closest('[data-bucket-id]');
+    if (bucketRow) {
+      const bid = bucketRow.dataset.bucketId;
+      state.plannerSelectedBucketId = state.plannerSelectedBucketId === bid ? null : bid;
+      refreshPalette(0);
       renderInspector();
       return;
     }
@@ -1466,6 +2415,7 @@ function bindEvents() {
     }
     const exBtn = e.target.closest('[data-launch-exercise]');
     if (exBtn) {
+      state.planNavContext = null;
       activateExercise(exBtn.dataset.launchExercise);
       if (isMobileViewport()) closeMobileDrawers();
       return;
@@ -1475,6 +2425,40 @@ function bindEvents() {
       const base = inspBase.dataset.inspectBase;
       const st = meta.structures.find((x) => x.base === base);
       if (st) selectAnyStructure(st);
+    }
+  });
+
+  dom.inspectorContent.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'planDayTitleInput') {
+      const day = getActivePlan()?.days[state.activeDayIndex];
+      if (day) {
+        day.title = e.target.value.trim() || DAY_LABELS[state.activeDayIndex];
+        persistPlanner();
+        renderCatalog();
+      }
+      return;
+    }
+    const fieldSpec = e.target?.dataset?.editField;
+    if (fieldSpec) {
+      const [uid, field] = fieldSpec.split(':');
+      const day = getActivePlan()?.days[state.activeDayIndex];
+      const item = day?.items.find((x) => x.uid === uid);
+      if (item) {
+        if (field === 'sets') {
+          item.sets = Math.max(1, Math.min(12, Math.round(Number(e.target.value) || 3)));
+          item.completedSets = (item.completedSets || []).filter((i) => i < item.sets);
+        } else if (field === 'restSec') {
+          item.restSec = Math.max(15, Math.min(300, Number(e.target.value) || 90));
+        } else if (field === 'weightKg') {
+          item.weightKg = e.target.value.trim();
+        } else if (field === 'reps') {
+          item.reps = e.target.value.trim() || '8-12';
+        }
+        persistPlanner();
+        refreshPalette(0);
+        renderCatalog();
+        renderInspector();
+      }
     }
   });
 
@@ -1620,15 +2604,25 @@ function bindEvents() {
     }
   });
 
-  // Throttled GPU Hover, Click & Double-Click Focus on Canvas
+  // Throttled GPU Hover, Primary-Only Tap Pick & Double-Click Focus on Canvas
+  const activePointers = new Map();
+  let primaryPointerId = null;
+  let multiTouchGesture = false;
   let downPos = { x: 0, y: 0 };
   let lastHoverPos = { x: -99, y: -99 };
   let isDragging = false;
   let lastHoverCheck = 0;
 
   dom.canvas.addEventListener('pointerdown', (e) => {
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 1) {
+      primaryPointerId = e.pointerId;
+      multiTouchGesture = false;
+      downPos = { x: e.clientX, y: e.clientY };
+    } else {
+      multiTouchGesture = true;
+    }
     isDragging = true;
-    downPos = { x: e.clientX, y: e.clientY };
     dom.hoverTooltip.hidden = true;
   });
 
@@ -1664,10 +2658,29 @@ function bindEvents() {
   });
 
   dom.canvas.addEventListener('pointerup', (e) => {
-    isDragging = false;
-    if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 5) {
+    const isPrimaryTap =
+      !multiTouchGesture &&
+      e.pointerId === primaryPointerId &&
+      e.button === 0 &&
+      Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 5;
+    activePointers.delete(e.pointerId);
+    if (activePointers.size === 0) {
+      isDragging = false;
+      primaryPointerId = null;
+      multiTouchGesture = false;
+    }
+    if (isPrimaryTap) {
       const st = pickAt(e.clientX, e.clientY);
       if (st) selectAnyStructure(st);
+    }
+  });
+
+  dom.canvas.addEventListener('pointercancel', (e) => {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size === 0) {
+      isDragging = false;
+      primaryPointerId = null;
+      multiTouchGesture = false;
     }
   });
 
@@ -1954,6 +2967,10 @@ function initPWA() {
 window.addEventListener('DOMContentLoaded', async () => {
   cacheDom();
   initPWA();
+  state.plannerState = loadPlannerState();
+  let savedPins = null;
+  try { savedPins = localStorage.getItem(PINS_STORAGE_KEY); } catch { savedPins = null; }
+  setPinsVisible(savedPins !== null ? savedPins === '1' : true, false);
   let savedLegend = null;
   try {
     savedLegend = localStorage.getItem(LEGEND_STORAGE_KEY);
@@ -1961,6 +2978,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     savedLegend = null;
   }
   setLegendCollapsed(savedLegend !== null ? savedLegend === '1' : window.innerWidth <= 1220, false);
+  renderLegend();
   syncResponsiveUI();
   initThreeStudio();
   bindEvents();
