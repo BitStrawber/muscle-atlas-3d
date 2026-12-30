@@ -1,6 +1,6 @@
 // Muscle Atlas 3D — Medical-Grade PBR Studio App Controller
 // Features:
-//  - 33 Exercises (27 Procedural Gym Apparatus + 6 Studio-Baked Bodyweight Clips) + NSCA/ExRx Form Norms
+//  - 41 Exercises (35 Procedural Gym Machines/Apparatus + 6 Studio-Baked Clips) + Offline Blueprints & NSCA Form Norms
 //  - 28 Major & Small/Deep Muscles with Interactive Superficial Layer Hiding & Single-Muscle Functional Demos
 //  - Weekly Workout Planner with Smart Templates, Set Check-off, Rest Timer & 3D RP Volume Heatmap
 //  - < 0.3ms GPU 1x1 Color-ID Picking + Zero-GC Force Lines + 1-Finger Pan / 2-Finger Rotate Touch Ergonomics
@@ -21,6 +21,7 @@ import {
   RIGGED_EXERCISE_MAP,
 } from './fitnessCatalog.js';
 import { EXERCISE_FORM_GUIDES } from './formGuides.js';
+import { getEquipmentGuideForExercise } from './equipmentGuides.js';
 import {
   DAY_LABELS,
   GOAL_OPTIONS,
@@ -63,8 +64,10 @@ const state = {
   demoPlaying: false,
   demoPhase: 0.25,                // 0..1 smooth oscillation cycle
 
-  // Movement Mode state (33 Exercises)
+  // Movement Mode state (41 Exercises)
   selectedExerciseId: 'bench_press',
+  equipFilter: 'all',             // 'all' | 'machine' | 'cable' | 'barbell' | 'dumbbell' | 'bodyweight'
+  movementTab: 'guide',           // 'guide' | 'biomech'
   playing: true,
   speed: 0.75,
   repPhase: 0.22,                 // 0..1
@@ -166,6 +169,7 @@ function cacheDom() {
   dom.hiddenLayersText = document.getElementById('hiddenLayersText');
   dom.forceDetailBtn = document.getElementById('forceDetailBtn');
   dom.panelHeader = document.querySelector('.panel-left .panel-header');
+  dom.equipTabs = document.getElementById('equipTabs');
   dom.restTimerBar = document.getElementById('restTimerBar');
   dom.restTimerLabel = document.getElementById('restTimerLabel');
   dom.restTimerValue = document.getElementById('restTimerValue');
@@ -1159,6 +1163,7 @@ function setMode(newMode) {
   });
   dom.transportBar.hidden = newMode !== 'movement';
   if (dom.panelHeader) dom.panelHeader.style.display = '';
+  if (dom.equipTabs) dom.equipTabs.hidden = newMode === 'anatomy';
   if (dom.searchInput) {
     dom.searchInput.placeholder =
       newMode === 'planner' ? '搜索动作直接加入当日计划...' : '搜索肌肉、小肌群或动作...';
@@ -1207,6 +1212,7 @@ function activateExercise(exerciseId) {
   state.peelSuperficial = false;
   dom.transportBar.hidden = false;
   if (dom.panelHeader) dom.panelHeader.style.display = '';
+  if (dom.equipTabs) dom.equipTabs.hidden = false;
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     const active = btn.dataset.mode === 'movement';
     btn.classList.toggle('active', active);
@@ -1345,7 +1351,9 @@ function renderPlannerLeft() {
 
   const q = state.searchQuery.trim().toLowerCase();
   const reg = state.regionFilter;
+  const eqF = state.equipFilter;
   const filtered = RIGGED_EXERCISES.filter((ex) => {
+    if (eqF !== 'all' && ex.equipmentType !== eqF) return false;
     if (reg === 'small') {
       const g = FITNESS_MUSCLE_MAP[ex.primaryMuscleGroup];
       if (!g?.isSmall && ex.id !== 'face_pull' && ex.id !== 'lateral_raise') return false;
@@ -1461,7 +1469,9 @@ function renderCatalog() {
       }
     }
   } else {
+    const eqF = state.equipFilter;
     const filtered = RIGGED_EXERCISES.filter((ex) => {
+      if (eqF !== 'all' && ex.equipmentType !== eqF) return false;
       if (reg === 'small') {
         const g = FITNESS_MUSCLE_MAP[ex.primaryMuscleGroup];
         if (!g?.isSmall && ex.id !== 'face_pull' && ex.id !== 'lateral_raise') return false;
@@ -1469,16 +1479,24 @@ function renderCatalog() {
         return false;
       }
       if (!q) return true;
-      return ex.name.toLowerCase().includes(q) || ex.enName.toLowerCase().includes(q) || ex.type.toLowerCase().includes(q);
+      return ex.name.toLowerCase().includes(q) || ex.enName.toLowerCase().includes(q) || ex.type.toLowerCase().includes(q) || ex.equipmentLabel.toLowerCase().includes(q);
     });
 
     if (!filtered.length) {
       html = `<div class="empty-msg">未找到匹配动作</div>`;
     } else {
+      const equipBadgeLabel = {
+        machine: '固定器械',
+        cable: '绳索器械',
+        barbell: '杠铃',
+        dumbbell: '哑铃',
+        bodyweight: '徒手/杠',
+      };
       for (const ex of filtered) {
         const active = ex.id === state.selectedExerciseId ? 'active' : '';
         const prim = FITNESS_MUSCLE_MAP[ex.primaryMuscleGroup];
-        const tag = ex.source === 'procedural' ? (ex.prop ? '器械模拟' : '标准模拟') : ex.prop ? '含3D单杠' : '动捕动作';
+        const isMachine = ex.equipmentType === 'machine';
+        const tag = equipBadgeLabel[ex.equipmentType] || (ex.source === 'procedural' ? '器械模拟' : '动捕动作');
         html += `
           <div class="cat-card ${active}" data-exercise-id="${ex.id}">
             <div class="cat-row">
@@ -1486,7 +1504,7 @@ function renderCatalog() {
                 <span class="cat-dot" style="background:${prim ? prim.accentHex : '#06b6d4'}"></span>
                 <span class="cat-name">${ex.name}</span>
               </div>
-              <span class="cat-badge">${tag}</span>
+              <span class="cat-badge ${isMachine ? 'machine' : ''}">${tag}</span>
             </div>
             <div class="cat-sub">${ex.type} · ${ex.equipmentLabel}</div>
           </div>`;
@@ -2061,21 +2079,29 @@ function renderInspector() {
         ? '←'
         : '↓';
 
-    dom.inspectorContent.innerHTML = `
-      ${planNav}
-      <div class="insp-hero">
-        <div class="insp-title-row">
-          <h2 class="insp-title">${ex.name}</h2>
-          <span class="insp-tag" style="background:rgba(6,182,212,0.18);color:#67e8f9;border-color:rgba(6,182,212,0.4)">${ex.type}</span>
-        </div>
-        <div class="insp-en">${ex.enName} · ${ex.equipmentLabel}</div>
-        <div class="mv-action-strip">
-          <button type="button" class="add-to-plan-btn" id="openAddToPlanBtn">＋ 加入周训练计划</button>
-        </div>
-      </div>
+    const eqGuide = getEquipmentGuideForExercise(ex.id);
+    const eqCardHtml = eqGuide
+      ? `<div class="eq-guide-card">
+          <div class="eq-guide-head">
+            <div>
+              <div class="eq-guide-title">${escapeHtml(eqGuide.name)}</div>
+              <div class="eq-guide-en">${escapeHtml(eqGuide.enName)}</div>
+            </div>
+            <span class="eq-cat-badge">${escapeHtml(eqGuide.categoryTag)}</span>
+          </div>
+          <div class="eq-blueprint-wrap">${eqGuide.svg}</div>
+          <p class="eq-summary">${escapeHtml(eqGuide.summary)}</p>
+          <ol class="eq-setup-list">${(eqGuide.setupSteps || []).map((step, i) => `<li><span class="eq-step-num">${i + 1}</span><span>${escapeHtml(step)}</span></li>`).join('')}</ol>
+        </div>`
+      : '';
 
-      ${formGuideHtml}
+    const mvTabsHtml = `<div class="planner-subtabs movement-subtabs" role="tablist" aria-label="动作详解分页">
+        <button type="button" class="planner-subtab ${state.movementTab === 'guide' ? 'active' : ''}" data-movement-tab="guide" role="tab" aria-selected="${state.movementTab === 'guide'}">📐 规范与器械</button>
+        <button type="button" class="planner-subtab ${state.movementTab === 'biomech' ? 'active' : ''}" data-movement-tab="biomech" role="tab" aria-selected="${state.movementTab === 'biomech'}">⚡ 力线与募集</button>
+      </div>`;
 
+    const guidePanelHtml = `${eqCardHtml}${formGuideHtml}`;
+    const biomechPanelHtml = `
       <div class="insp-section">
         <div class="insp-sec-title">
           <span>真实肌纤维伸缩曲线（3D实测）</span>
@@ -2101,6 +2127,22 @@ function renderInspector() {
         <ul class="cue-list">${ex.cues.map((c) => `<li>${c}</li>`).join('')}</ul>
         <div class="mistake-box">⚠️ ${ex.mistakes}</div>
       </div>`;
+
+    dom.inspectorContent.innerHTML = `
+      ${planNav}
+      <div class="insp-hero">
+        <div class="insp-title-row">
+          <h2 class="insp-title">${ex.name}</h2>
+          <span class="insp-tag mv-tag">${ex.type}</span>
+        </div>
+        <div class="insp-en">${ex.enName} · ${ex.equipmentLabel}</div>
+        <div class="mv-action-strip">
+          <button type="button" class="add-to-plan-btn" id="openAddToPlanBtn">＋ 加入周训练计划</button>
+        </div>
+      </div>
+
+      ${mvTabsHtml}
+      ${state.movementTab === 'biomech' ? biomechPanelHtml : guidePanelHtml}`;
   }
 }
 
@@ -2378,6 +2420,16 @@ function bindEvents() {
     document.querySelectorAll('.region-tab').forEach((b) => b.classList.toggle('active', b === btn));
     renderCatalog();
   });
+
+  if (dom.equipTabs) {
+    dom.equipTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('.equip-tab');
+      if (!btn) return;
+      state.equipFilter = btn.dataset.equip;
+      dom.equipTabs.querySelectorAll('.equip-tab').forEach((b) => b.classList.toggle('active', b === btn));
+      renderCatalog();
+    });
+  }
 
   dom.searchInput.addEventListener('input', (e) => {
     state.searchQuery = e.target.value;
@@ -2720,6 +2772,12 @@ function bindEvents() {
       state.plannerSelectedBucketId = null;
       refreshPalette(0);
       renderCatalog();
+      renderInspector();
+      return;
+    }
+    const mvTab = e.target.closest('[data-movement-tab]');
+    if (mvTab) {
+      state.movementTab = mvTab.dataset.movementTab;
       renderInspector();
       return;
     }
@@ -3399,12 +3457,22 @@ function animate() {
       refreshPalette(0.5 + 0.5 * Math.sin(totalTime * 4.5));
     }
 
-    // Offset resistance vector neatly beside torso
-    const spine = poseSolver.bones.get('spine_03') || poseSolver.bones.get('pelvis');
-    if (spine) {
+    // Anchor resistance vector near the loaded segment (lower leg/foot for leg machines, torso otherwise)
+    const isShinLoaded = ex.prop === 'leg_extension_machine' || ex.prop === 'leg_curl_machine';
+    const anchorBoneName =
+      isShinLoaded ? 'shin_l' : ex.prop === 'leg_press_machine' ? 'foot_l' : 'spine_03';
+    const anchorBone = poseSolver.bones.get(anchorBoneName) || poseSolver.bones.get('spine_03') || poseSolver.bones.get('pelvis');
+    if (anchorBone) {
       resistanceAnchor = new THREE.Vector3();
-      spine.getWorldPosition(resistanceAnchor);
-      resistanceAnchor.x -= 0.34;
+      anchorBone.getWorldPosition(resistanceAnchor);
+      if (isShinLoaded) {
+        resistanceAnchor.x += 0.24;
+      } else if (ex.prop === 'leg_press_machine') {
+        resistanceAnchor.x += 0.28;
+        resistanceAnchor.y += 0.14;
+      } else {
+        resistanceAnchor.x -= 0.34;
+      }
       resistanceDir = ex.resistanceDir;
     }
   } else if (state.demoActive && state.demoPlaying) {

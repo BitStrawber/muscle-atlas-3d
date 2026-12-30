@@ -460,7 +460,15 @@ export class GymPropsRig {
     const benchPadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.15 });
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.75 });
     const ropeMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85, metalness: 0.15 });
+    const stackMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.58, metalness: 0.45 });
+    const pinMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.30, metalness: 0.42, emissive: 0x78350f, emissiveIntensity: 0.28 });
     const cableMat = new THREE.LineBasicMaterial({ color: 0x94a3b8 });
+    this._upAxis = new THREE.Vector3(0, 1, 0);
+    this._vTmp1 = new THREE.Vector3();
+    this._vTmp2 = new THREE.Vector3();
+    this._vTmp3 = new THREE.Vector3();
+    this._vTmp4 = new THREE.Vector3();
+    this._qAlign = new THREE.Quaternion();
 
     // 1. Barbell (bar + plates)
     this.barbell = new THREE.Group();
@@ -666,6 +674,206 @@ export class GymPropsRig {
     this.sideCableLine.visible = false;
     this.group.add(this.sideCableLine);
 
+    // 11. Pec Deck / Reverse Pec Deck Commercial Machine (serves both fly & rear delt!)
+    this.pecDeckMachine = new THREE.Group();
+    this.pdTower = this._buildWeightStack(chromeMat, stackMat, frameMat, pinMat);
+    this.pdBase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.045, 0.96), frameMat);
+    this.pdSeat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.065, 0.40), benchPadMat);
+    this.pdSeatPost = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.42, 0.065), frameMat);
+    this.pdPad = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.52, 0.075), benchPadMat);
+    this.pdPad.castShadow = true;
+    this.pdOverhead = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.055, 0.065), frameMat);
+    this.pdTopTie = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.055, 0.70), frameMat);
+    const hubGeo = new THREE.CylinderGeometry(0.052, 0.052, 0.06, 16);
+    this.pdHubL = new THREE.Mesh(hubGeo, pinMat);
+    this.pdHubR = new THREE.Mesh(hubGeo, pinMat);
+    const armSegGeo = new THREE.CylinderGeometry(0.019, 0.019, 1.0, 10);
+    this.pdArmL = new THREE.Mesh(armSegGeo, chromeMat);
+    this.pdArmR = new THREE.Mesh(armSegGeo, chromeMat);
+    const gripGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.16, 10);
+    this.pdGripL = new THREE.Mesh(gripGeo, plateMat);
+    this.pdGripR = new THREE.Mesh(gripGeo, plateMat);
+    this.pecDeckMachine.add(
+      this.pdTower, this.pdBase, this.pdSeat, this.pdSeatPost, this.pdPad,
+      this.pdOverhead, this.pdTopTie, this.pdHubL, this.pdHubR,
+      this.pdArmL, this.pdArmR, this.pdGripL, this.pdGripR
+    );
+    this.pecDeckMachine.visible = false;
+    this.group.add(this.pecDeckMachine);
+
+    // 12. Seated Machine Chest Press (converging overhead pivot arms + rear weight tower)
+    this.chestPressMachine = new THREE.Group();
+    this.cpTower = this._buildWeightStack(chromeMat, stackMat, frameMat, pinMat);
+    this.cpBase = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.045, 1.05), frameMat);
+    this.cpSeat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.065, 0.40), benchPadMat);
+    this.cpSeatPost = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.42, 0.065), frameMat);
+    this.cpBack = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.56, 0.075), benchPadMat);
+    this.cpBack.castShadow = true;
+    this.cpOverhead = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.86), frameMat);
+    this.cpAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.64, 14), frameMat);
+    this.cpAxle.rotation.z = Math.PI / 2;
+    this.cpHubL = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.055, 16), pinMat);
+    this.cpHubL.rotation.z = Math.PI / 2;
+    this.cpHubR = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.055, 16), pinMat);
+    this.cpHubR.rotation.z = Math.PI / 2;
+    this.cpArmL = new THREE.Mesh(armSegGeo, chromeMat);
+    this.cpArmR = new THREE.Mesh(armSegGeo, chromeMat);
+    const hGripGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.16, 10);
+    hGripGeo.rotateZ(Math.PI / 2);
+    this.cpGripL = new THREE.Mesh(hGripGeo, plateMat);
+    this.cpGripR = new THREE.Mesh(hGripGeo, plateMat);
+    this.chestPressMachine.add(
+      this.cpTower, this.cpBase, this.cpSeat, this.cpSeatPost, this.cpBack,
+      this.cpOverhead, this.cpAxle, this.cpHubL, this.cpHubR,
+      this.cpArmL, this.cpArmR, this.cpGripL, this.cpGripR
+    );
+    this.chestPressMachine.visible = false;
+    this.group.add(this.chestPressMachine);
+
+    // 13. Machine Chest-Supported Row (front tower + angled chest pad + dual hinged neutral handles)
+    this.chestRowMachine = new THREE.Group();
+    this.crTower = this._buildWeightStack(chromeMat, stackMat, frameMat, pinMat);
+    this.crBase = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.045, 1.15), frameMat);
+    this.crSeat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.065, 0.40), benchPadMat);
+    this.crSeatPost = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.42, 0.065), frameMat);
+    this.crChestPad = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.48, 0.075), benchPadMat);
+    this.crChestPad.castShadow = true;
+    this.crPadPost = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.90, 0.06), frameMat);
+    this.crFootplateL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.04), frameMat);
+    this.crFootplateR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.04), frameMat);
+    this.crHubL = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.055, 14), pinMat);
+    this.crHubL.rotation.z = Math.PI / 2;
+    this.crHubR = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.055, 14), pinMat);
+    this.crHubR.rotation.z = Math.PI / 2;
+    this.crArmL = new THREE.Mesh(armSegGeo, chromeMat);
+    this.crArmR = new THREE.Mesh(armSegGeo, chromeMat);
+    this.crGripL = new THREE.Mesh(gripGeo, plateMat);
+    this.crGripR = new THREE.Mesh(gripGeo, plateMat);
+    this.chestRowMachine.add(
+      this.crTower, this.crBase, this.crSeat, this.crSeatPost, this.crChestPad, this.crPadPost,
+      this.crFootplateL, this.crFootplateR, this.crHubL, this.crHubR,
+      this.crArmL, this.crArmR, this.crGripL, this.crGripR
+    );
+    this.chestRowMachine.visible = false;
+    this.group.add(this.chestRowMachine);
+
+    // 14. Seated Leg Extension / Leg Curl Dual Machine (highlighted knee pivot + ankle roller + curl thigh restraint)
+    this.legMachine = new THREE.Group();
+    this.lmTower = this._buildWeightStack(chromeMat, stackMat, frameMat, pinMat);
+    this.lmBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.045, 0.85), frameMat);
+    this.lmSeat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.44), benchPadMat);
+    this.lmSeat.castShadow = true;
+    this.lmSeatPost = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.40, 0.075), frameMat);
+    this.lmBack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.56, 0.075), benchPadMat);
+    this.lmBack.castShadow = true;
+    this.lmPivotHub = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.08, 18), pinMat);
+    this.lmPivotHub.rotation.z = Math.PI / 2;
+    this.lmPivotRing = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.011, 8, 24), accentMat);
+    this.lmPivotRing.rotation.y = Math.PI / 2;
+    this.lmCrossBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.58, 12), frameMat);
+    this.lmCrossBar.rotation.z = Math.PI / 2;
+    this.lmLeverArm = new THREE.Mesh(armSegGeo, chromeMat);
+    const foamGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.52, 16);
+    foamGeo.rotateZ(Math.PI / 2);
+    this.lmAnkleRoller = new THREE.Mesh(foamGeo, benchPadMat);
+    this.lmAnkleRoller.castShadow = true;
+    this.lmAnkleCapL = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.008, 8, 18), accentMat);
+    this.lmAnkleCapL.rotation.y = Math.PI / 2;
+    this.lmAnkleCapR = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.008, 8, 18), accentMat);
+    this.lmAnkleCapR.rotation.y = Math.PI / 2;
+    // Side handles for Leg Extension
+    this.lmSideHandleL = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 10), plateMat);
+    this.lmSideHandleL.rotation.x = Math.PI / 2;
+    this.lmSideHandleR = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 10), plateMat);
+    this.lmSideHandleR.rotation.x = Math.PI / 2;
+    // Thigh restraint roller + top handles for Seated Leg Curl
+    this.lmThighRoller = new THREE.Mesh(foamGeo, benchPadMat);
+    this.lmThighRoller.castShadow = true;
+    this.lmThighPost = new THREE.Mesh(armSegGeo, frameMat);
+    this.lmCurlHandleL = new THREE.Mesh(hGripGeo, plateMat);
+    this.lmCurlHandleR = new THREE.Mesh(hGripGeo, plateMat);
+    this.legMachine.add(
+      this.lmTower, this.lmBase, this.lmSeat, this.lmSeatPost, this.lmBack,
+      this.lmPivotHub, this.lmPivotRing, this.lmCrossBar, this.lmLeverArm,
+      this.lmAnkleRoller, this.lmAnkleCapL, this.lmAnkleCapR,
+      this.lmSideHandleL, this.lmSideHandleR,
+      this.lmThighRoller, this.lmThighPost, this.lmCurlHandleL, this.lmCurlHandleR
+    );
+    this.legMachine.visible = false;
+    this.group.add(this.legMachine);
+
+    // 15. 45° Incline Leg Press Machine (A-frame + reclined backrest + twin chrome rails + sliding foot sled)
+    this.legPressMachine = new THREE.Group();
+    this.lpBase = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.05, 1.56), frameMat);
+    this.lpSeat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.36), benchPadMat);
+    this.lpBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.08), benchPadMat);
+    this.lpBack.castShadow = true;
+    this.lpBackPost = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.08), frameMat);
+    const lpRailGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.55, 12);
+    this.lpRailL = new THREE.Mesh(lpRailGeo, chromeMat);
+    this.lpRailR = new THREE.Mesh(lpRailGeo, chromeMat);
+    this.lpRailTopCap = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.07, 0.09), frameMat);
+    this.lpRailPostL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.18, 0.06), frameMat);
+    this.lpRailPostR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.18, 0.06), frameMat);
+    this.lpHandleL = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 10), plateMat);
+    this.lpHandleL.rotation.x = Math.PI / 2;
+    this.lpHandleR = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 10), plateMat);
+    this.lpHandleR.rotation.x = Math.PI / 2;
+    // Animated sled group with diamond footplate + side weight horns & 20kg plates
+    this.lpSled = new THREE.Group();
+    const lpPlateFace = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.52, 0.055), frameMat);
+    lpPlateFace.castShadow = true;
+    const lpPlateRim = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.54, 0.02), accentMat);
+    lpPlateRim.position.z = -0.025;
+    this.lpSled.add(lpPlateFace, lpPlateRim);
+    for (const s of [-1, 1]) {
+      const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.28, 12), chromeMat);
+      horn.rotation.z = Math.PI / 2;
+      horn.position.set(s * 0.44, 0, 0.09);
+      const disc1 = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.045, 24), plateMat);
+      disc1.rotation.z = Math.PI / 2;
+      disc1.position.set(s * 0.42, 0, 0.09);
+      disc1.castShadow = true;
+      const disc2 = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.032, 20), accentMat);
+      disc2.rotation.z = Math.PI / 2;
+      disc2.position.set(s * 0.47, 0, 0.09);
+      this.lpSled.add(horn, disc1, disc2);
+    }
+    this.legPressMachine.add(
+      this.lpBase, this.lpSeat, this.lpBack, this.lpBackPost,
+      this.lpRailL, this.lpRailR, this.lpRailTopCap,
+      this.lpRailPostL, this.lpRailPostR, this.lpHandleL, this.lpHandleR,
+      this.lpSled
+    );
+    this.legPressMachine.visible = false;
+    this.group.add(this.legPressMachine);
+
+    // 16. Preacher Curl Machine (seat + 45° arm pad + compact front tower + EZ lever bar)
+    this.preacherMachine = new THREE.Group();
+    this.pmTower = this._buildWeightStack(chromeMat, stackMat, frameMat, pinMat);
+    this.pmTower.scale.set(0.86, 0.78, 0.86);
+    this.pmBase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.045, 1.02), frameMat);
+    this.pmSeat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.065, 0.36), benchPadMat);
+    this.pmSeatPost = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.42, 0.065), frameMat);
+    this.pmPad = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.38, 0.065), benchPadMat);
+    this.pmPad.castShadow = true;
+    this.pmPadPost = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.86, 0.065), frameMat);
+    this.pmHubL = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.055, 14), pinMat);
+    this.pmHubL.rotation.z = Math.PI / 2;
+    this.pmHubR = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.055, 14), pinMat);
+    this.pmHubR.rotation.z = Math.PI / 2;
+    this.pmArmL = new THREE.Mesh(armSegGeo, chromeMat);
+    this.pmArmR = new THREE.Mesh(armSegGeo, chromeMat);
+    this.pmCurlBar = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.56, 12), chromeMat);
+    this.pmCurlBar.rotation.z = Math.PI / 2;
+    this.preacherMachine.add(
+      this.pmTower, this.pmBase, this.pmSeat, this.pmSeatPost,
+      this.pmPad, this.pmPadPost, this.pmHubL, this.pmHubR,
+      this.pmArmL, this.pmArmR, this.pmCurlBar
+    );
+    this.preacherMachine.visible = false;
+    this.group.add(this.preacherMachine);
+
     this._pL = new THREE.Vector3();
     this._pR = new THREE.Vector3();
     this._mid = new THREE.Vector3();
@@ -693,6 +901,55 @@ export class GymPropsRig {
     this.dualCableL.visible = false;
     this.dualCableR.visible = false;
     this.sideCableLine.visible = false;
+    this.pecDeckMachine.visible = false;
+    this.chestPressMachine.visible = false;
+    this.chestRowMachine.visible = false;
+    this.legMachine.visible = false;
+    this.legPressMachine.visible = false;
+    this.preacherMachine.visible = false;
+  }
+
+  _buildWeightStack(chromeMat, stackMat, frameMat, pinMat) {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.24), frameMat);
+    base.position.y = 0.025;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.24), frameMat);
+    cap.position.y = 1.62;
+    g.add(base, cap);
+    for (const s of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.60, 0.06), frameMat);
+      post.position.set(s * 0.19, 0.82, 0);
+      post.castShadow = true;
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 1.54, 8), chromeMat);
+      rod.position.set(s * 0.095, 0.82, 0);
+      g.add(post, rod);
+    }
+    for (let i = 0; i < 9; i++) {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.068, 0.14), stackMat);
+      plate.position.y = 0.18 + i * 0.095;
+      plate.castShadow = true;
+      g.add(plate);
+    }
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 8), pinMat);
+    pin.rotation.x = Math.PI / 2;
+    pin.position.set(0, 0.18 + 4 * 0.095, 0.09);
+    g.add(pin);
+    return g;
+  }
+
+  _alignSegment(mesh, pA, pB) {
+    this._vTmp1.subVectors(pB, pA);
+    const len = this._vTmp1.length();
+    if (len < 1e-4) {
+      mesh.visible = false;
+      return;
+    }
+    mesh.visible = true;
+    mesh.position.copy(pA).addScaledVector(this._vTmp1, 0.5);
+    this._vTmp1.divideScalar(len);
+    this._qAlign.setFromUnitVectors(this._upAxis, this._vTmp1);
+    mesh.quaternion.copy(this._qAlign);
+    mesh.scale.set(1, len, 1);
   }
 
   _orientDumbbellToHand(db, side, poseSolver) {
@@ -869,7 +1126,7 @@ export class GymPropsRig {
       const topY = Math.max(0.32, this._pL.y - 0.025);
       const padY = topY - 0.0325;
       this.flatBench.rotation.set(0, Math.PI / 2, 0);
-      this.flatBench.position.set(0, 0, this._pL.z + 0.06);
+      this.flatBench.position.set(0, 0, this._pL.z + 0.02);
       this.flatPad.position.set(0, padY, 0);
       const legH = Math.max(0.18, padY - 0.0325 - 0.035);
       for (let i = 0; i < this.flatLegs.length; i++) {
@@ -881,9 +1138,9 @@ export class GymPropsRig {
       this.dbR.visible = true;
       this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
     } else if (propType === 'dumbbells_rear_bench') {
-      // Crosswise bench positioned cleanly beneath athlete's elevated right foot
-      const fR = poseSolver.getBoneWorldPos('foot_r', new THREE.Vector3());
-      const topY = Math.max(0.24, fR.y - 0.06);
+      // Stationary crosswise bench beneath athlete's elevated right foot
+      const fR = poseSolver.getBoneWorldPos('foot_r', this._vTmp2);
+      const topY = 0.40;
       const padY = topY - 0.0325;
       this.flatBench.rotation.set(0, Math.PI / 2, 0);
       this.flatBench.position.set(0, 0, fR.z - 0.04);
@@ -900,10 +1157,10 @@ export class GymPropsRig {
       this._orientDumbbellToHand(this.dbL, 'l', poseSolver);
       this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
     } else if (propType === 'barbell_hip_thrust') {
-      // Crosswise bench supporting upper back/scapulae + barbell resting over hips
-      const sp5 = poseSolver.getBoneWorldPos('spine_05', new THREE.Vector3());
-      const pel = poseSolver.getBoneWorldPos('pelvis', new THREE.Vector3());
-      const topY = Math.max(0.28, sp5.y - 0.04);
+      // Stationary crosswise bench supporting upper back/scapulae + barbell resting over hips
+      const sp5 = poseSolver.getBoneWorldPos('spine_05', this._vTmp2);
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp3);
+      const topY = 0.42;
       const padY = topY - 0.0325;
       this.flatBench.rotation.set(0, Math.PI / 2, 0);
       this.flatBench.position.set(0, 0, sp5.z - 0.14);
@@ -1012,6 +1269,243 @@ export class GymPropsRig {
       arr[0] = hub.x; arr[1] = hub.y; arr[2] = hub.z;
       arr[3] = 0; arr[4] = cableY; arr[5] = headPos.z + 1.15;
       this.cableLine.geometry.attributes.position.needsUpdate = true;
+    } else if (propType === 'pec_deck_machine' || propType === 'reverse_pec_deck_machine') {
+      const isRev = propType === 'reverse_pec_deck_machine';
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
+      const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
+      const shY = (poseSolver.getBoneWorldPos('upper_arm_l', this._vTmp4).y + poseSolver.getBoneWorldPos('upper_arm_r', this._vTmp1).y) * 0.5;
+      const seatY = Math.max(0.32, pel.y - 0.13);
+      const padZ = isRev ? sp3.z + 0.16 : sp3.z - 0.16;
+      const towerZ = isRev ? sp3.z + 0.72 : sp3.z - 0.68;
+
+      this.pdTower.position.set(0, 0, towerZ);
+      this.pdBase.position.set(0, 0.0225, (pel.z + towerZ) * 0.5);
+      this.pdBase.scale.set(1, 1, Math.max(0.7, Math.abs(towerZ - pel.z) + 0.34) / 0.96);
+      this.pdSeat.position.set(0, seatY, pel.z + 0.06);
+      this.pdSeatPost.scale.set(1, Math.max(0.2, seatY) / 0.42, 1);
+      this.pdSeatPost.position.set(0, seatY * 0.5, pel.z + 0.06);
+      this.pdPad.position.set(0, sp3.y + 0.02, padZ);
+      this.pdPad.rotation.set((isRev ? 6 : -6) * DEG2RAD, 0, 0);
+
+      const overheadY = Math.max(1.56, shY + 0.38);
+      const pivotZ = sp3.z + (isRev ? 0.06 : -0.02);
+      this.pdOverhead.position.set(0, overheadY, pivotZ);
+      this.pdTopTie.position.set(0, overheadY, (pivotZ + towerZ) * 0.5);
+      this.pdTopTie.scale.set(1, 1, Math.max(0.5, Math.abs(towerZ - pivotZ) + 0.1) / 0.70);
+
+      this.pdHubL.position.set(0.26, overheadY, pivotZ);
+      this.pdHubR.position.set(-0.26, overheadY, pivotZ);
+      this.pdGripL.position.copy(this._pL);
+      this.pdGripR.position.copy(this._pR);
+      this._alignSegment(this.pdArmL, this.pdHubL.position, this._pL);
+      this._alignSegment(this.pdArmR, this.pdHubR.position, this._pR);
+      this.pecDeckMachine.visible = true;
+    } else if (propType === 'chest_press_machine') {
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
+      const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
+      const shY = (poseSolver.getBoneWorldPos('upper_arm_l', this._vTmp4).y + poseSolver.getBoneWorldPos('upper_arm_r', this._vTmp1).y) * 0.5;
+      const seatY = Math.max(0.32, pel.y - 0.13);
+      const towerZ = sp3.z - 0.72;
+
+      this.cpTower.position.set(0, 0, towerZ);
+      this.cpBase.position.set(0, 0.0225, (pel.z + towerZ) * 0.5);
+      this.cpSeat.position.set(0, seatY, pel.z + 0.06);
+      this.cpSeatPost.scale.set(1, Math.max(0.2, seatY) / 0.42, 1);
+      this.cpSeatPost.position.set(0, seatY * 0.5, pel.z + 0.06);
+      this.cpBack.position.set(0, sp3.y + 0.02, sp3.z - 0.16);
+      this.cpBack.rotation.set(-8 * DEG2RAD, 0, 0);
+
+      const overheadY = Math.max(1.56, shY + 0.40);
+      const pivotZ = sp3.z + 0.06;
+      this.cpOverhead.position.set(0, overheadY, (pivotZ + towerZ) * 0.5);
+      this.cpOverhead.scale.set(1, 1, Math.max(0.6, Math.abs(pivotZ - towerZ) + 0.12) / 0.86);
+      this.cpAxle.position.set(0, overheadY, pivotZ);
+      this.cpHubL.position.set(0.26, overheadY, pivotZ);
+      this.cpHubR.position.set(-0.26, overheadY, pivotZ);
+
+      this.cpGripL.position.copy(this._pL);
+      this.cpGripR.position.copy(this._pR);
+      this._alignSegment(this.cpArmL, this.cpHubL.position, this._pL);
+      this._alignSegment(this.cpArmR, this.cpHubR.position, this._pR);
+      this.chestPressMachine.visible = true;
+    } else if (propType === 'chest_row_machine') {
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
+      const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
+      const fL = poseSolver.getBoneWorldPos('foot_l', this._vTmp4);
+      const seatY = Math.max(0.32, pel.y - 0.13);
+      const towerZ = sp3.z + 0.80;
+
+      this.crTower.position.set(0, 0, towerZ);
+      this.crBase.position.set(0, 0.0225, (pel.z + towerZ) * 0.5);
+      this.crSeat.position.set(0, seatY, pel.z + 0.04);
+      this.crSeatPost.scale.set(1, Math.max(0.2, seatY) / 0.42, 1);
+      this.crSeatPost.position.set(0, seatY * 0.5, pel.z + 0.04);
+      this.crChestPad.position.set(0, sp3.y + 0.02, sp3.z + 0.155);
+      this.crChestPad.rotation.set(8 * DEG2RAD, 0, 0);
+      const padPostH = Math.max(0.4, sp3.y - 0.08);
+      this.crPadPost.scale.set(1, padPostH / 0.90, 1);
+      this.crPadPost.position.set(0, padPostH * 0.5, sp3.z + 0.22);
+
+      this.crFootplateL.position.set(0.18, Math.max(0.12, fL.y + 0.04), fL.z + 0.08);
+      this.crFootplateR.position.set(-0.18, Math.max(0.12, fL.y + 0.04), fL.z + 0.08);
+      this.crFootplateL.rotation.set(-22 * DEG2RAD, 0, 0);
+      this.crFootplateR.rotation.set(-22 * DEG2RAD, 0, 0);
+
+      const hingeY = sp3.y - 0.30;
+      const hingeZ = sp3.z + 0.64;
+      this.crHubL.position.set(0.26, hingeY, hingeZ);
+      this.crHubR.position.set(-0.26, hingeY, hingeZ);
+      this.crGripL.position.copy(this._pL);
+      this.crGripR.position.copy(this._pR);
+      this._alignSegment(this.crArmL, this.crHubL.position, this._pL);
+      this._alignSegment(this.crArmR, this.crHubR.position, this._pR);
+      this.chestRowMachine.visible = true;
+    } else if (propType === 'leg_extension_machine' || propType === 'leg_curl_machine') {
+      const isCurl = propType === 'leg_curl_machine';
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
+      const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
+      const thL = poseSolver.getBoneWorldPos('thigh_l', this._vTmp4);
+      const shL = poseSolver.getBoneWorldPos('shin_l', new THREE.Vector3());
+      const ftL = poseSolver.getBoneWorldPos('foot_l', new THREE.Vector3());
+      const shR = poseSolver.getBoneWorldPos('shin_r', new THREE.Vector3());
+      const ftR = poseSolver.getBoneWorldPos('foot_r', new THREE.Vector3());
+
+      const seatY = Math.max(0.32, pel.y - 0.13);
+      const seatZ = pel.z + 0.16;
+      this.lmSeat.position.set(0, seatY, seatZ);
+      this.lmSeatPost.scale.set(1, Math.max(0.2, seatY) / 0.40, 1);
+      this.lmSeatPost.position.set(0, seatY * 0.5, seatZ);
+      this.lmBack.position.set(0, sp3.y + 0.02, sp3.z - 0.16);
+      this.lmBack.rotation.set(-10 * DEG2RAD, 0, 0);
+
+      // Weight stack tower cleanly on the -X side so hero camera sightlines stay wide open!
+      this.lmTower.position.set(-0.62, 0, seatZ - 0.08);
+      this.lmBase.position.set(-0.22, 0.0225, seatZ - 0.02);
+
+      // Highlighted knee-axis pivot hub dynamically aligned to live knee joint!
+      const kneeY = (shL.y + shR.y) * 0.5;
+      const kneeZ = (shL.z + shR.z) * 0.5;
+      this.lmPivotHub.position.set(-0.26, kneeY, kneeZ);
+      this.lmPivotRing.position.set(-0.295, kneeY, kneeZ);
+      this.lmCrossBar.position.set(-0.26, kneeY, kneeZ);
+
+      // Cylindrical ankle/shin roller positioned 78% down the shin (front for ext, behind for curl)
+      const rYL = shL.y + (ftL.y - shL.y) * 0.78;
+      const rZL = shL.z + (ftL.z - shL.z) * 0.78;
+      const rYR = shR.y + (ftR.y - shR.y) * 0.78;
+      const rZR = shR.z + (ftR.z - shR.z) * 0.78;
+      const shinDirY = ftL.y - shL.y;
+      const shinDirZ = ftL.z - shL.z;
+      const shinLen = Math.max(1e-4, Math.hypot(shinDirY, shinDirZ));
+      // Normal perpendicular to shin in YZ plane pointing forward (+Z when shin hangs down)
+      const normY = -shinDirZ / shinLen;
+      const normZ = shinDirY / shinLen;
+      const sideSign = isCurl ? 0.075 : -0.075;
+      const rollerY = (rYL + rYR) * 0.5 + normY * sideSign;
+      const rollerZ = (rZL + rZR) * 0.5 + normZ * sideSign;
+
+      this.lmAnkleRoller.position.set(0, rollerY, rollerZ);
+      this.lmAnkleCapL.position.set(0.26, rollerY, rollerZ);
+      this.lmAnkleCapR.position.set(-0.26, rollerY, rollerZ);
+      this._vTmp1.set(-0.26, rollerY, rollerZ);
+      this._alignSegment(this.lmLeverArm, this.lmPivotHub.position, this._vTmp1);
+
+      // Mode-specific handles & curl thigh restraint pad
+      this.lmSideHandleL.visible = !isCurl;
+      this.lmSideHandleR.visible = !isCurl;
+      this.lmThighRoller.visible = isCurl;
+      this.lmThighPost.visible = isCurl;
+      this.lmCurlHandleL.visible = isCurl;
+      this.lmCurlHandleR.visible = isCurl;
+
+      if (!isCurl) {
+        this.lmSideHandleL.position.copy(this._pL);
+        this.lmSideHandleR.position.copy(this._pR);
+      } else {
+        const thMidY = (thL.y + shL.y) * 0.5 + 0.115;
+        const thMidZ = (thL.z + shL.z) * 0.5;
+        this.lmThighRoller.position.set(0, thMidY, thMidZ);
+        this._vTmp1.set(-0.26, thMidY, thMidZ);
+        this._alignSegment(this.lmThighPost, this.lmPivotHub.position, this._vTmp1);
+        this.lmCurlHandleL.position.copy(this._pL);
+        this.lmCurlHandleR.position.copy(this._pR);
+      }
+      this.legMachine.visible = true;
+    } else if (propType === 'leg_press_machine') {
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
+      const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
+      const fL = poseSolver.getBoneWorldPos('foot_l', this._vTmp4);
+      const fR = poseSolver.getBoneWorldPos('foot_r', this._vTmp1);
+      const footMidY = (fL.y + fR.y) * 0.5;
+      const footMidZ = (fL.z + fR.z) * 0.5;
+
+      // Grounded heavy 45° A-frame
+      this.lpBase.position.set(0, 0.025, pel.z + 0.44);
+      const seatY = Math.max(0.28, pel.y - 0.13);
+      this.lpSeat.position.set(0, seatY, pel.z + 0.04);
+      this.lpBack.position.set(0, sp3.y - 0.04, sp3.z - 0.15);
+      this.lpBack.rotation.set(-50 * DEG2RAD, 0, 0);
+      this.lpBackPost.position.set(0, Math.max(0.28, sp3.y * 0.52), sp3.z - 0.24);
+      this.lpHandleL.position.copy(this._pL);
+      this.lpHandleR.position.copy(this._pR);
+
+      // Sliding 45° diamond footplate sled flush against live soles!
+      const sledY = footMidY + 0.055;
+      const sledZ = footMidZ + 0.075;
+      this.lpSled.position.set(0, sledY, sledZ);
+      this.lpSled.rotation.set(-45 * DEG2RAD, 0, 0);
+
+      // Twin parallel 45° chrome guide rails passing cleanly through sled sides
+      const railCenterY = 0.88;
+      const railCenterZ = pel.z + 0.86;
+      this.lpRailL.position.set(0.34, railCenterY, railCenterZ);
+      this.lpRailR.position.set(-0.34, railCenterY, railCenterZ);
+      this.lpRailL.rotation.set(45 * DEG2RAD, 0, 0);
+      this.lpRailR.rotation.set(45 * DEG2RAD, 0, 0);
+
+      const topY = railCenterY + 0.775 * 0.707;
+      const topZ = railCenterZ + 0.775 * 0.707;
+      this.lpRailTopCap.position.set(0, topY, topZ);
+      this.lpRailPostL.scale.set(1, topY / 1.18, 1);
+      this.lpRailPostR.scale.set(1, topY / 1.18, 1);
+      this.lpRailPostL.position.set(0.34, topY * 0.5, topZ);
+      this.lpRailPostR.position.set(-0.34, topY * 0.5, topZ);
+      this.legPressMachine.visible = true;
+    } else if (propType === 'preacher_curl_machine') {
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
+      const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
+      const uaL = poseSolver.getBoneWorldPos('upper_arm_l', this._vTmp4);
+      const faL = poseSolver.getBoneWorldPos('forearm_l', this._vTmp1);
+      const seatY = Math.max(0.32, pel.y - 0.13);
+      const towerZ = sp3.z + 0.68;
+
+      this.pmTower.position.set(0, 0, towerZ);
+      this.pmBase.position.set(0, 0.0225, (pel.z + towerZ) * 0.5);
+      this.pmSeat.position.set(0, seatY, pel.z + 0.02);
+      this.pmSeatPost.scale.set(1, Math.max(0.2, seatY) / 0.42, 1);
+      this.pmSeatPost.position.set(0, seatY * 0.5, pel.z + 0.02);
+
+      // 45° angled preacher arm pad resting flush beneath live upper arms!
+      const armMidY = (uaL.y + faL.y) * 0.5;
+      const armMidZ = (uaL.z + faL.z) * 0.5;
+      const dy = faL.y - uaL.y;
+      const dz = faL.z - uaL.z;
+      const padAngle = Math.atan2(dy, dz);
+      this.pmPad.position.set(0, armMidY - 0.048, armMidZ + 0.032);
+      this.pmPad.rotation.set(padAngle + Math.PI * 0.5, 0, 0);
+      const postH = Math.max(0.3, armMidY - 0.09);
+      this.pmPadPost.scale.set(1, postH / 0.86, 1);
+      this.pmPadPost.position.set(0, postH * 0.5, armMidZ + 0.05);
+
+      const hubY = faL.y - 0.02;
+      const hubZ = faL.z + 0.08;
+      this.pmHubL.position.set(0.25, hubY, hubZ);
+      this.pmHubR.position.set(-0.25, hubY, hubZ);
+      this._alignSegment(this.pmArmL, this.pmHubL.position, this._pL);
+      this._alignSegment(this.pmArmR, this.pmHubR.position, this._pR);
+      this.pmCurlBar.position.copy(this._mid);
+      this.pmCurlBar.scale.set(1, Math.max(0.55, this._pL.distanceTo(this._pR) + 0.16) / 0.56, 1);
+      this.preacherMachine.visible = true;
     }
   }
 }

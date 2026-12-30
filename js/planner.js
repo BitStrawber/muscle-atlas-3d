@@ -24,27 +24,27 @@ export const VOLUME_LANDMARKS = [
   landmark('chest', '胸肌', 8, 14, 22, [
     'pectoralis_major_clavicular', 'pectoralis_major_sternocostal',
     'pectoralis_major_abdominal', 'pectoralis_minor',
-  ], ['bench_press', 'incline_press', 'cable_fly', 'push_up'], 48),
+  ], ['bench_press', 'incline_press', 'pec_deck_fly', 'machine_chest_press', 'cable_fly', 'push_up'], 48),
   landmark('back', '背部', 10, 16, 24, [
     'latissimus_dorsi', 'trapezius_upper', 'trapezius_middle', 'trapezius_lower',
     'rhomboids', 'teres_major',
-  ], ['lat_pulldown', 'barbell_row', 'single_arm_db_row', 'chin_up'], 54),
+  ], ['lat_pulldown', 'chest_supported_row', 'barbell_row', 'single_arm_db_row', 'chin_up'], 54),
   landmark('delts', '肩部与肩袖', 6, 14, 22, [
     'deltoid_anterior', 'deltoid_lateral', 'deltoid_posterior', 'supraspinatus',
     'infraspinatus', 'teres_minor', 'subscapularis',
-  ], ['overhead_press', 'lateral_raise', 'face_pull', 'pike_push_up'], 36),
+  ], ['overhead_press', 'lateral_raise', 'reverse_pec_deck', 'face_pull', 'pike_push_up'], 36),
   landmark('biceps', '二头/屈肘', 6, 12, 20, [
     'biceps_brachii_long', 'biceps_brachii_short', 'brachialis', 'brachioradialis',
-  ], ['bicep_curl', 'hammer_curl', 'chin_up'], 36),
+  ], ['preacher_curl', 'bicep_curl', 'hammer_curl', 'chin_up'], 36),
   landmark('triceps', '肱三头肌', 6, 12, 20, [
     'triceps_long', 'triceps_lateral', 'triceps_medial',
   ], ['tricep_pushdown', 'overhead_tricep_ext', 'chest_dip', 'push_up'], 42),
   landmark('quads', '股四头肌', 6, 12, 20, [
     'rectus_femoris', 'vastus_lateralis', 'vastus_medialis', 'vastus_intermedius',
-  ], ['barbell_squat', 'goblet_squat', 'bulgarian_split_squat', 'squat'], 60),
+  ], ['barbell_squat', 'leg_press', 'leg_extension', 'goblet_squat', 'bulgarian_split_squat', 'squat'], 60),
   landmark('hamstrings', '腘绳肌', 4, 10, 16, [
     'biceps_femoris_long', 'biceps_femoris_short', 'semitendinosus', 'semimembranosus',
-  ], ['rdl', 'hip_thrust', 'bulgarian_split_squat', 'squat'], 60),
+  ], ['rdl', 'seated_leg_curl', 'hip_thrust', 'bulgarian_split_squat', 'squat'], 60),
   landmark('glutes', '臀肌与髋稳定', 4, 10, 18, [
     'gluteus_maximus', 'gluteus_medius', 'gluteus_minimus', 'piriformis', 'deep_hip_rotators',
   ], ['hip_thrust', 'bulgarian_split_squat', 'forward_lunge', 'squat'], 54),
@@ -100,6 +100,14 @@ const EXERCISES = {
   hanging_leg_raise: defaults(3, 10, 60, 'rectus_abdominis'),
   pallof_press: defaults(3, 12, 60, 'transversus_abdominis'),
   side_bend: defaults(3, 12, 45, 'external_oblique'),
+  pec_deck_fly: defaults(3, 12, 75, 'pectoralis_major_sternocostal'),
+  reverse_pec_deck: defaults(3, 15, 60, 'deltoid_posterior'),
+  machine_chest_press: defaults(3, 10, 90, 'pectoralis_major_sternocostal'),
+  chest_supported_row: defaults(4, 10, 90, 'latissimus_dorsi'),
+  leg_extension: defaults(3, 12, 75, 'rectus_femoris'),
+  seated_leg_curl: defaults(3, 12, 75, 'biceps_femoris_long'),
+  leg_press: defaults(4, 10, 120, 'vastus_lateralis'),
+  preacher_curl: defaults(3, 12, 60, 'biceps_brachii_short'),
 };
 
 const validExercise = id => typeof id === 'string' && Object.hasOwn(EXERCISES, id);

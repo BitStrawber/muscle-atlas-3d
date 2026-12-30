@@ -3509,3 +3509,230 @@ html, body {
   background: rgba(16, 185, 129, 0.12);
   border-color: #10b981;
 }
+
+/* =====================================================================
+   v2.4: Equipment Filter Strip, SVG Blueprint Cards & Movement Tabs
+   ===================================================================== */
+:root {
+  --eq-bg: #0c1424;
+  --eq-grid: rgba(148, 163, 184, 0.16);
+  --eq-frame: #475569;
+  --eq-pad: #1e293b;
+  --eq-chrome: #cbd5e1;
+  --eq-stack: #334155;
+  --eq-accent: #22d3ee;
+  --eq-pivot: #f59e0b;
+  --eq-text: #e2e8f0;
+  --eq-muted: #94a3b8;
+}
+
+:root[data-theme="light"] {
+  --eq-bg: #f1f5f9;
+  --eq-grid: rgba(15, 23, 42, 0.09);
+  --eq-frame: #64748b;
+  --eq-pad: #334155;
+  --eq-chrome: #475569;
+  --eq-stack: #94a3b8;
+  --eq-accent: #0284c7;
+  --eq-pivot: #d97706;
+  --eq-text: #0f172a;
+  --eq-muted: #475569;
+}
+
+.insp-tag.mv-tag {
+  background: rgba(6, 182, 212, 0.18);
+  color: #67e8f9;
+  border-color: rgba(6, 182, 212, 0.4);
+}
+
+:root[data-theme="light"] .insp-tag.mv-tag {
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.36);
+}
+
+.equip-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.equip-tabs[hidden] { display: none; }
+.equip-tabs::-webkit-scrollbar { display: none; }
+
+.equip-tab {
+  flex-shrink: 0;
+  padding: 4px 7.5px;
+  border-radius: 99px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.56);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.equip-tab:hover {
+  border-color: rgba(34, 211, 238, 0.45);
+  color: var(--text-primary);
+}
+.equip-tab.active {
+  background: rgba(6, 182, 212, 0.2);
+  border-color: rgba(34, 211, 238, 0.65);
+  color: #67e8f9;
+}
+.equip-tab.machine-tab {
+  border-color: rgba(245, 158, 11, 0.36);
+  color: #fde68a;
+}
+.equip-tab.machine-tab.active {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(245, 158, 11, 0.72);
+  color: #fef3c7;
+}
+
+.cat-badge.machine {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.movement-subtabs {
+  margin-top: 8px;
+  margin-bottom: 10px;
+}
+
+.eq-guide-card {
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.eq-guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.eq-guide-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+.eq-guide-en {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+.eq-cat-badge {
+  flex-shrink: 0;
+  font-size: 9.8px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+.eq-blueprint-wrap {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+}
+.eq-blueprint-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.eq-summary {
+  margin: 0;
+  font-size: 11.4px;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+
+.eq-setup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.eq-setup-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11.2px;
+  line-height: 1.44;
+  color: var(--text-primary);
+}
+.eq-step-num {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: rgba(34, 211, 238, 0.2);
+  border: 1px solid rgba(34, 211, 238, 0.5);
+  color: #67e8f9;
+  font-size: 10px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Light Mode Overrides for v2.4 UI */
+:root[data-theme="light"] .equip-tab {
+  background: rgba(241, 245, 249, 0.92);
+  color: #475569;
+  border-color: rgba(15, 23, 42, 0.14);
+}
+:root[data-theme="light"] .equip-tab.active {
+  background: rgba(2, 132, 199, 0.14);
+  border-color: rgba(2, 132, 199, 0.55);
+  color: #0369a1;
+}
+:root[data-theme="light"] .equip-tab.machine-tab {
+  background: rgba(254, 243, 199, 0.72);
+  border-color: rgba(217, 119, 6, 0.36);
+  color: #92400e;
+}
+:root[data-theme="light"] .equip-tab.machine-tab.active {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(217, 119, 6, 0.68);
+  color: #78350f;
+}
+:root[data-theme="light"] .cat-badge.machine {
+  background: rgba(245, 158, 11, 0.18);
+  color: #92400e;
+  border-color: rgba(217, 119, 6, 0.42);
+}
+:root[data-theme="light"] .eq-guide-card {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+:root[data-theme="light"] .eq-cat-badge {
+  background: rgba(254, 243, 199, 0.85);
+  border-color: rgba(217, 119, 6, 0.4);
+  color: #92400e;
+}
+:root[data-theme="light"] .eq-blueprint-wrap {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+:root[data-theme="light"] .eq-step-num {
+  background: rgba(2, 132, 199, 0.14);
+  border-color: rgba(2, 132, 199, 0.45);
+  color: #0369a1;
+}
