@@ -199,11 +199,12 @@ function computeLocalOutward(x, y, z, base, sideSign, outVec) {
   return outVec.normalize();
 }
 
-function computeRestPCA(positions, indices, centroid) {
+function computeRestPCA(positions, indices, centroid, isRight = false) {
+  const sX = isRight ? -1 : 1;
   let c00 = 0, c01 = 0, c02 = 0, c11 = 0, c12 = 0, c22 = 0;
   for (let i = 0; i < indices.length; i++) {
     const k = indices[i] * 3;
-    const x = positions[k] - centroid.x;
+    const x = (positions[k] - centroid.x) * sX;
     const y = positions[k + 1] - centroid.y;
     const z = positions[k + 2] - centroid.z;
     c00 += x * x; c01 += x * y; c02 += x * z;
@@ -219,6 +220,7 @@ function computeRestPCA(positions, indices, centroid) {
     v.set(nx / len, ny / len, nz / len);
   }
   if (v.y > 0.15) v.negate();
+  v.x *= sX;
   return v;
 }
 
@@ -359,6 +361,7 @@ export class ForceLineEngine {
         dartCount: 1,
         dartScale: 1.0,
         dartMat: this.matDartConcentric,
+        strandOrder: 0,
         isPrimary: true,
         active: false,
       });
@@ -579,11 +582,12 @@ export class ForceLineEngine {
 
     let axisT;
     const hint = BASE_PULL_DIR[base];
+    const isRight = struct.side === 'right';
     if (hint) {
-      const sSign = struct.side === 'right' ? -1 : 1;
+      const sSign = isRight ? -1 : 1;
       axisT = new THREE.Vector3(hint[0] * sSign, hint[1], hint[2]).normalize();
     } else {
-      axisT = computeRestPCA(posArr, verts, centroid);
+      axisT = computeRestPCA(posArr, verts, centroid, isRight);
     }
 
     const axisOut = outAvg.clone().addScaledVector(axisT, -outAvg.dot(axisT));
@@ -591,7 +595,9 @@ export class ForceLineEngine {
       axisOut.set(0, 0, 1).addScaledVector(axisT, -axisT.z);
     }
     axisOut.normalize();
+    // Cross product is a pseudovector under X-reflection; negate on right side for true L/R mirror symmetry!
     const axisW = new THREE.Vector3().crossVectors(axisT, axisOut).normalize();
+    if (isRight) axisW.negate();
 
     let tMin = Infinity, tMax = -Infinity;
     let wMin = Infinity, wMax = -Infinity;
@@ -667,17 +673,6 @@ export class ForceLineEngine {
     const spanT = Math.max(0.02, tMax - tMin);
     const spanW = Math.max(0.01, wMax - wMin);
 
-    // Build profile.solo strands with index 0 ALWAYS on centerline (0.0) for pins/length!
-    const strandFracs =
-      profile.solo >= 3 && spanW > 0.055
-        ? [0.0, -0.56, 0.56]
-        : profile.solo >= 2 && spanW > 0.035
-        ? [0.0, -0.44]
-        : [0.0];
-    // For crisp symmetric 2-strand look, use [-0.36, 0.36] when solo===2 (pins anchor on strand 0)
-    const finalFracs =
-      profile.solo === 2 && strandFracs.length === 2 ? [-0.36, 0.36] : strandFracs;
-
     const pickBestVert = (tTarget, wTarget, tTol, wTol, uFrac) => {
       let bestIdx = verts[0];
       let bestScore = -Infinity;
@@ -725,20 +720,40 @@ export class ForceLineEngine {
 
     const isFan = profile.mode === 'fan';
     const wCenter = (wMin + wMax) * 0.5;
-    const strands = [];
-    for (const wf of finalFracs) {
-      const pts = [];
-      for (let s = 0; s < STATION_COUNT; s++) {
-        const u = 0.04 + (s / (STATION_COUNT - 1)) * 0.92;
-        const tTarget = tMin + u * spanT;
-        const taper = isFan ? 0.88 * (1 - u) + 0.16 * u : 0.74 + 0.12 * Math.sin(u * Math.PI);
-        const wTarget = wCenter + wf * (spanW * 0.5) * taper;
-        pts.push(pickBestVert(tTarget, wTarget, spanT * 0.12, spanW * 0.28, u));
+    const buildStrandsForFracs = (fracs) => {
+      const built = [];
+      for (const wf of fracs) {
+        const pts = [];
+        for (let s = 0; s < STATION_COUNT; s++) {
+          const u = 0.04 + (s / (STATION_COUNT - 1)) * 0.92;
+          const tTarget = tMin + u * spanT;
+          const taper = isFan ? 0.88 * (1 - u) + 0.16 * u : 0.74 + 0.12 * Math.sin(u * Math.PI);
+          const wTarget = wCenter + wf * (spanW * 0.5) * taper;
+          pts.push(pickBestVert(tTarget, wTarget, spanT * 0.12, spanW * 0.28, u));
+        }
+        built.push(pts);
       }
-      strands.push(pts);
+      return built;
+    };
+
+    // Always build true symmetric strand sets by count (never slice a prefix of a 3-strand array!)
+    const centerStrand = buildStrandsForFracs([0.0])[0];
+    const strandsByCount = { 1: [centerStrand] };
+    const neededCounts = new Set([profile.solo, profile.group]);
+    for (const cnt of neededCounts) {
+      if (cnt === 1 || strandsByCount[cnt]) continue;
+      if (cnt === 2) {
+        strandsByCount[2] = spanW > 0.035 ? buildStrandsForFracs([-0.36, 0.36]) : [centerStrand];
+      } else if (cnt >= 3) {
+        strandsByCount[cnt] =
+          spanW > 0.055
+            ? [centerStrand, ...buildStrandsForFracs([-0.56, 0.56])]
+            : spanW > 0.035
+            ? buildStrandsForFracs([-0.36, 0.36])
+            : [centerStrand];
+      }
     }
 
-    const centerStrand = strands[0];
     let restLength = 0;
     for (let i = 1; i < centerStrand.length; i++) {
       restLength += centerStrand[i - 1].bindPos.distanceTo(centerStrand[i].bindPos);
@@ -748,7 +763,8 @@ export class ForceLineEngine {
       cell,
       struct,
       profile,
-      strands,
+      centerStrand,
+      strandsByCount,
       originSample: centerStrand[0],
       insertSample: centerStrand[centerStrand.length - 1],
       restLength: Math.max(restLength, 0.02),
@@ -767,7 +783,7 @@ export class ForceLineEngine {
   measureCellStrain(cell) {
     const tpl = this.getTemplate(cell);
     if (!tpl) return 0;
-    const center = tpl.strands[0];
+    const center = tpl.centerStrand;
     let len = 0;
     const prev = new THREE.Vector3();
     const curr = new THREE.Vector3();
@@ -864,7 +880,6 @@ export class ForceLineEngine {
         const isPrimary = item.role === 'primary';
         const isEcc = phaseMode === 'eccentric' && isPrimary;
         const isSolo = item.solo !== false;
-        const isPinnedSide = Boolean(item.showPins) || tpl.struct.side === 'left';
 
         const streamMat = isEcc
           ? this.matStreamEccentric
@@ -882,34 +897,65 @@ export class ForceLineEngine {
           ? this.matDartConcentric
           : this.matDartSecondary;
 
-        const desired = isPrimary
-          ? isSolo
-            ? tpl.profile.solo
-            : tpl.profile.group
-          : 1;
-        const maxS = Math.min(
-          tpl.strands.length,
-          isPrimary ? (isPinnedSide ? desired : Math.min(2, desired)) : 1
-        );
+        // Identical strand count, thickness, dart count & scale on BOTH left & right sides!
+        const desired = isPrimary ? (isSolo ? tpl.profile.solo : tpl.profile.group) : 1;
+        const strandList = tpl.strandsByCount[desired] || tpl.strandsByCount[1];
+        const maxS = strandList.length;
 
         const isMulti = maxS >= 2;
-        const baseRadius = isPrimary ? (isMulti ? 0.0020 : 0.0023) : 0.0016;
-        const radius = isPrimary && !isPinnedSide ? baseRadius * 0.86 : baseRadius;
+        const radius = isPrimary ? (isMulti ? 0.0020 : 0.0023) : 0.0016;
         const casingRadius = radius + (isMulti ? 0.0010 : 0.0011);
-        const dartCount = isPrimary ? (isMulti ? 1 : isPinnedSide ? 2 : 1) : 1;
-        const dartScale = isPrimary ? (isPinnedSide ? (isMulti ? 0.90 : 0.96) : 0.80) : 0.68;
+        const dartCount = isPrimary ? (isMulti ? 1 : 2) : 1;
+        const dartScale = isPrimary ? (isMulti ? 0.90 : 0.96) : 0.72;
+
+        // Anchor pins & strain telemetry on the true centerline once per pinned muscle!
+        if (item.showPins) {
+          const cSamples = tpl.centerStrand;
+          const cn = cSamples.length;
+          let liveLen = 0;
+          let prevBase = null;
+          let originPt = null;
+          let insertPt = null;
+          let midPt = null;
+          for (let i = 0; i < cn; i++) {
+            const bPt = this._evalLiveSample(cSamples[i], new THREE.Vector3(), false);
+            if (prevBase) liveLen += prevBase.distanceTo(bPt);
+            prevBase = bPt;
+            if (i === 0) originPt = this._evalLiveSample(cSamples[i], new THREE.Vector3(), true);
+            else if (i === cn - 1) insertPt = this._evalLiveSample(cSamples[i], new THREE.Vector3(), true);
+            else if (i === Math.floor(cn / 2)) midPt = this._evalLiveSample(cSamples[i], new THREE.Vector3(), true);
+          }
+          if (isPrimary) this.livePrimaryStrain = (liveLen - tpl.restLength) / tpl.restLength;
+          if (originPt && insertPt && midPt) {
+            this.originMarker.position.copy(originPt);
+            this.originMarker.visible = true;
+            this.insertMarker.position.copy(insertPt);
+            this.insertMarker.visible = true;
+
+            this.livePins.push({
+              worldPos: originPt,
+              midWorldPos: midPt,
+              cls: 'origin',
+              text: `起点 · ${item.label || tpl.struct.names.en}`,
+            });
+            this.livePins.push({
+              worldPos: insertPt,
+              midWorldPos: midPt,
+              cls: 'insertion',
+              text: '止点 Insertion',
+            });
+          }
+        }
 
         for (let sIdx = 0; sIdx < maxS; sIdx++) {
           if (slotIdx >= MAX_STRAND_SLOTS) break;
-          const samples = tpl.strands[sIdx];
+          const samples = strandList[sIdx];
           const n = samples.length;
-          const liveBase = new Array(n);
           const livePts = new Array(n);
           const liveOutDir = new Array(n);
           for (let i = 0; i < n; i++) {
             const bPt = this._evalLiveSample(samples[i], new THREE.Vector3(), false);
             const lPt = this._evalLiveSample(samples[i], new THREE.Vector3(), true);
-            liveBase[i] = bPt;
             livePts[i] = lPt;
             const outD = lPt.clone().sub(bPt);
             if (outD.lengthSq() > 1e-9) outD.normalize();
@@ -936,12 +982,6 @@ export class ForceLineEngine {
 
           const curve = new THREE.CatmullRomCurve3(smoothPts, false, 'centripetal', 0.5);
 
-          if (isPrimary && sIdx === 0 && item.showPins) {
-            let liveLen = 0;
-            for (let i = 1; i < n; i++) liveLen += liveBase[i - 1].distanceTo(liveBase[i]);
-            this.livePrimaryStrain = (liveLen - tpl.restLength) / tpl.restLength;
-          }
-
           const slot = this.strandSlots[slotIdx++];
           slot.active = true;
           slot.curve = curve;
@@ -951,6 +991,7 @@ export class ForceLineEngine {
           slot.dartCount = dartCount;
           slot.dartScale = dartScale;
           slot.dartMat = dartMat;
+          slot.strandOrder = sIdx;
           slot.isPrimary = isPrimary;
 
           this._updateTubeGeometryInPlace(slot.casingMesh.geometry, curve, casingRadius);
@@ -960,31 +1001,6 @@ export class ForceLineEngine {
           slot.casingMesh.visible = true;
           slot.coreMesh.visible = true;
           slot.ghostMesh.visible = !xrayMode;
-
-          // Origin / Insertion markers ONLY (no green detached resultant arrow!)
-          if (item.showPins && sIdx === 0) {
-            const originPt = smoothPts[0];
-            const insertPt = smoothPts[n - 1];
-            const midPt = smoothPts[Math.floor(n / 2)].clone();
-
-            this.originMarker.position.copy(originPt);
-            this.originMarker.visible = true;
-            this.insertMarker.position.copy(insertPt);
-            this.insertMarker.visible = true;
-
-            this.livePins.push({
-              worldPos: originPt.clone(),
-              midWorldPos: midPt,
-              cls: 'origin',
-              text: `起点 · ${item.label || tpl.struct.names.en}`,
-            });
-            this.livePins.push({
-              worldPos: insertPt.clone(),
-              midWorldPos: midPt,
-              cls: 'insertion',
-              text: '止点 Insertion',
-            });
-          }
         }
       }
 
@@ -1020,7 +1036,8 @@ export class ForceLineEngine {
       const slot = this.strandSlots[i];
       if (!slot.active || !slot.curve) continue;
       const arrowRate = slot.speed / slot.freq;
-      const stagger = (i * 0.23) / slot.dartCount;
+      // Sync stagger by strandOrder (NOT pool index i) so left & right mirrored arrowheads stay locked in phase!
+      const stagger = (slot.strandOrder * 0.27) / slot.dartCount;
 
       for (let k = 0; k < slot.dartCount; k++) {
         if (dartIdx >= MAX_DART_SLOTS) break;

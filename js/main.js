@@ -1857,13 +1857,15 @@ function getActiveForceCells() {
   const out = [];
 
   if (state.mode === 'movement' && info.recruitByBase) {
-    // Hero primary driver on both sides + 1 secondary (focused) or up to 4 drivers/assists (full chain)!
+    // Hero primary driver + secondary synergists (bilateral exercises stay 100% left-right symmetric!)
     const heroBase = info.ex.primaryBase;
-    const prefSide = info.ex.workingSide || 'left';
+    const unilateral = info.ex.workingSide || null;
+    const prefSide = unilateral || 'left';
     const heroCells = paletteEngine.cellsByBase.get(heroBase) || [];
     for (const c of heroCells) {
       const st = paletteEngine.structuresByCell.get(c);
       if (peeled.has(st?.base)) continue;
+      if (unilateral && st?.side !== unilateral) continue;
       out.push({
         cell: c,
         role: 'primary',
@@ -1880,9 +1882,10 @@ function getActiveForceCells() {
       .slice(0, limit);
     for (const sec of extras) {
       const sCells = paletteEngine.cellsByBase.get(sec.base) || [];
-      const sideCell = sCells.find((c) => paletteEngine.structuresByCell.get(c)?.side === prefSide);
-      if (sideCell !== undefined) {
-        out.push({ cell: sideCell, role: 'secondary', showPins: false });
+      for (const sc of sCells) {
+        const st = paletteEngine.structuresByCell.get(sc);
+        if (unilateral && st?.side !== unilateral) continue;
+        out.push({ cell: sc, role: 'secondary', showPins: false });
       }
     }
     return out;
