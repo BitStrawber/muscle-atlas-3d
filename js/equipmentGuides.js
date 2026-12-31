@@ -541,7 +541,7 @@ export const EQUIPMENT_GUIDES = {
   },
 };
 
-// Explicit 1-to-1 mapping covering all 41 exercises
+// Explicit 1-to-1 mapping covering all 43 exercises
 export const EXERCISE_EQUIPMENT_MAP = {
   // 8 Commercial Gym Machines
   pec_deck_fly: 'pec_deck',
@@ -555,6 +555,7 @@ export const EXERCISE_EQUIPMENT_MAP = {
 
   // 6 Cable Station Exercises
   lat_pulldown: 'lat_pulldown',
+  underhand_lat_pulldown: 'lat_pulldown',
   seated_cable_row: 'seated_cable_row',
   cable_fly: 'cable_station',
   face_pull: 'cable_station',
@@ -571,6 +572,7 @@ export const EXERCISE_EQUIPMENT_MAP = {
 
   // 12 Dumbbell Exercises
   incline_press: 'dumbbell_bench',
+  incline_push_up: 'dumbbell_bench',
   dumbbell_shoulder_press: 'dumbbell_bench',
   lateral_raise: 'dumbbell_bench',
   bicep_curl: 'dumbbell_bench',

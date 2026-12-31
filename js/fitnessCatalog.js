@@ -1291,7 +1291,7 @@ export const RIGGED_EXERCISES = [
   {
     id: 'lat_pulldown',
     source: 'procedural',
-    name: '宽握高位下拉',
+    name: '宽握正手高位下拉',
     enName: 'Wide-Grip Lat Pulldown',
     region: 'back',
     type: '健身房经典垂直拉',
@@ -3066,6 +3066,154 @@ export const RIGGED_EXERCISES = [
     ],
     mistakes: '常见错误：弯举时耸肩离垫借力；或底部砸开肘关节超伸反弹。',
   },
+  {
+    id: 'incline_push_up',
+    source: 'procedural',
+    name: '退阶俯卧撑',
+    enName: 'Incline Bench Push-Up',
+    region: 'chest_shoulder',
+    type: '闭链水平推举（退阶）',
+    equipmentLabel: '平板训练凳（高位双手）',
+    prop: 'incline_push_up_bench',
+    camera: { azimuth: 52, elevation: 16, distance: 2.30, target: [0, 0.56, 0.16] },
+    primaryMuscleGroup: 'pectoralis_major',
+    primaryBase: 'pectoralis_major_sternocostal',
+    resistanceDir: [0, -1, 0],
+    resistanceLabel: '垂直向下体重分力（双手垫高形成约30°倾角，降低上肢负荷比例，侧重胸大肌中下束与前锯肌稳定）',
+    jointName: '肩水平内收 + 肘伸展（斜板闭链）',
+    recruitment: {
+      drives: {
+        pectoralis_major_sternocostal: 1.0,
+        pectoralis_major_abdominal: 0.82,
+        triceps_lateral: 0.66,
+        triceps_medial: 0.60,
+        deltoid_anterior: 0.64,
+      },
+      assists: {
+        pectoralis_major_clavicular: 0.52,
+        serratus_anterior: 0.68,
+        triceps_long: 0.48,
+      },
+      holds: {
+        rectus_abdominis: 0.56,
+        transversus_abdominis: 0.50,
+        gluteus_maximus: 0.42,
+      },
+    },
+    poseA: {
+      grounded: true,
+      pinFootZ: -0.52,
+      joints: { root: { flexion: 68 }, neck_01: { flexion: -14 } },
+      spine: { flexion: 0 },
+      bilateral: {
+        scapula: { protraction: -8, elevation: -4 },
+        thigh: { flexion: 0, abduction: 6 },
+        shin: { flexion: 0 },
+        foot: { dorsiflexion: 22 },
+      },
+    },
+    poseB: {
+      grounded: true,
+      pinFootZ: -0.52,
+      joints: { root: { flexion: 51 }, neck_01: { flexion: -10 } },
+      spine: { flexion: 0 },
+      bilateral: {
+        scapula: { protraction: 10, elevation: -4 },
+        thigh: { flexion: 0, abduction: 6 },
+        shin: { flexion: 0 },
+        foot: { dorsiflexion: 16 },
+      },
+    },
+    ikSpec() {
+      // Stationary open palms planted on the crosswise bench pad (topY = 0.44, z = 0.76)
+      return {
+        targetL: [0.29, 0.455, 0.68],
+        poleL: [0.58, 0.12, -0.80],
+        grip: 'pronated',
+        wristFlexDeg: -68,
+        fist: 0.0,
+      };
+    },
+    cues: [
+      '双手略宽于肩稳踩在平板凳边缘，掌根承重、五指张开防滑，耳-肩-髋-踝始终锁成一条刚性斜线。',
+      '大臂与躯干呈约 45° 夹角下放，让下胸轻贴凳面边缘后再发力推起，保护肩前囊。',
+      '顶端主动微送肩胛前伸激活前锯肌，腹肌与臀肌全程收紧绝不塌腰翘臀。',
+    ],
+    mistakes: '常见错误：核心松懈塌腰撅臀；手肘外展 90° 变成“T 字”挤压肩峰。',
+  },
+  {
+    id: 'underhand_lat_pulldown',
+    source: 'procedural',
+    name: '反手高位下拉',
+    enName: 'Underhand-Grip Lat Pulldown',
+    region: 'back',
+    type: '健身房经典垂直拉',
+    equipmentLabel: '高位绳索拉力器（窄距反握）',
+    prop: 'cable_pulldown',
+    camera: { azimuth: 42, elevation: 12, distance: 2.28, target: [0, 1.12, 0.08] },
+    primaryMuscleGroup: 'latissimus_dorsi',
+    primaryBase: 'latissimus_dorsi',
+    resistanceDir: [0, 1, 0],
+    resistanceLabel: '垂直向上钢索拉力（窄距旋后反握顺着矢状面伸肩下拉，更强募集背阔肌下缘与肱二头肌）',
+    jointName: '肩矢状面伸展 + 肘屈曲（反握）',
+    recruitment: {
+      drives: {
+        latissimus_dorsi: 1.0,
+        teres_major: 0.80,
+        biceps_brachii_short: 0.78,
+        biceps_brachii_long: 0.76,
+        brachialis: 0.76,
+      },
+      assists: {
+        trapezius_lower: 0.60,
+        rhomboids: 0.52,
+        pectoralis_major_abdominal: 0.42,
+      },
+      holds: {
+        rectus_abdominis: 0.42,
+        flexor_digitorum_superficialis: 0.60,
+      },
+    },
+    poseA: {
+      grounded: true,
+      pinFootZ: 0.36,
+      rootOffset: [0, -0.34, 0.02],
+      joints: { root: { flexion: -13 }, neck_01: { flexion: 10 } },
+      spine: { flexion: -4 },
+      bilateral: {
+        scapula: { elevation: 12, upward: 14, protraction: 2 },
+        thigh: { flexion: 75, abduction: 14 },
+        shin: { flexion: 88 },
+      },
+    },
+    poseB: {
+      grounded: true,
+      pinFootZ: 0.36,
+      rootOffset: [0, -0.34, 0.02],
+      joints: { root: { flexion: -13 }, neck_01: { flexion: 10 } },
+      spine: { flexion: -4 },
+      bilateral: {
+        scapula: { elevation: -8, upward: -4, protraction: -14 },
+        thigh: { flexion: 75, abduction: 14 },
+        shin: { flexion: 88 },
+      },
+    },
+    ikSpec(t, sm) {
+      // Narrow shoulder-width supinated grip pulling elbows sagittally down in front of torso
+      return {
+        targetL: [0.22, sm.y + 0.59 - 0.49 * t, sm.z + 0.14 + 0.04 * t],
+        poleL: [0.16, -0.58, 0.80],
+        grip: 'supinated',
+        fist: 1.0,
+      };
+    },
+    cues: [
+      '采用与肩同宽的旋后反握（掌心朝向自己），入座后大腿压垫锁稳，躯干微后倾约 10°–15°。',
+      '启动先下沉肩胛骨，手肘贴近躯干前侧沿矢状面直向下拉向肋骨前下方。',
+      '下拉至横杆接近上胸即可顶峰停顿 1 秒，离心慢放 2–3 秒让背阔肌充分拉伸。',
+    ],
+    mistakes: '常见错误：大幅后仰靠腰惯性甩动；或肘部外翻变成耸肩硬拽。',
+  },
 ];
 
 // Metadata tags: [equipmentCategory (for planner), movementPattern, equipmentType (for movement UI filter)]
@@ -3112,6 +3260,8 @@ const EXERCISE_META = {
   seated_leg_curl: ['gym', 'hip_hinge', 'machine'],
   leg_press: ['gym', 'knee_dominant', 'machine'],
   preacher_curl: ['gym', 'arms', 'machine'],
+  incline_push_up: ['bodyweight', 'horizontal_push', 'bodyweight'],
+  underhand_lat_pulldown: ['gym', 'vertical_pull', 'cable'],
 };
 
 export const FITNESS_MUSCLE_MAP = {};

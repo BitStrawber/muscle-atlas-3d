@@ -1,7 +1,7 @@
 // 周计划只存训练记录。肌肉热图和容量建议随动作库及计划实时计算。
 export const STORAGE_KEY = 'muscle_atlas_planner_v2';
-export const DEFAULT_PLAN_ID = 'default_antag_bc_v3';
-const DEFAULT_SEED_KEY = 'muscle_atlas_default_antag_bc_v3_seeded';
+export const DEFAULT_PLAN_ID = 'default_user_custom_v4';
+const DEFAULT_SEED_KEY = 'muscle_atlas_default_user_custom_v4_seeded';
 export const DAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 export const GOAL_OPTIONS = [
   { id: 'hypertrophy', label: '增肌塑形' },
@@ -25,18 +25,18 @@ export const VOLUME_LANDMARKS = [
   landmark('chest', '胸肌', 8, 14, 22, [
     'pectoralis_major_clavicular', 'pectoralis_major_sternocostal',
     'pectoralis_major_abdominal', 'pectoralis_minor',
-  ], ['bench_press', 'incline_press', 'pec_deck_fly', 'machine_chest_press', 'cable_fly', 'push_up'], 48),
+  ], ['bench_press', 'incline_press', 'incline_push_up', 'pec_deck_fly', 'machine_chest_press', 'cable_fly', 'push_up'], 48),
   landmark('back', '背部', 10, 16, 24, [
     'latissimus_dorsi', 'trapezius_upper', 'trapezius_middle', 'trapezius_lower',
     'rhomboids', 'teres_major',
-  ], ['lat_pulldown', 'chest_supported_row', 'barbell_row', 'single_arm_db_row', 'chin_up'], 48),
+  ], ['lat_pulldown', 'underhand_lat_pulldown', 'chest_supported_row', 'barbell_row', 'single_arm_db_row', 'chin_up'], 48),
   landmark('delts', '肩部与肩袖', 6, 14, 22, [
     'deltoid_anterior', 'deltoid_lateral', 'deltoid_posterior', 'supraspinatus',
     'infraspinatus', 'teres_minor', 'subscapularis',
   ], ['overhead_press', 'lateral_raise', 'reverse_pec_deck', 'face_pull', 'pike_push_up'], 36),
   landmark('biceps', '二头/屈肘', 6, 12, 20, [
     'biceps_brachii_long', 'biceps_brachii_short', 'brachialis', 'brachioradialis',
-  ], ['preacher_curl', 'bicep_curl', 'hammer_curl', 'chin_up'], 36),
+  ], ['bicep_curl', 'hammer_curl', 'underhand_lat_pulldown', 'chin_up'], 36),
   landmark('triceps', '肱三头肌', 6, 12, 20, [
     'triceps_long', 'triceps_lateral', 'triceps_medial',
   ], ['tricep_pushdown', 'overhead_tricep_ext', 'chest_dip', 'push_up'], 42),
@@ -109,6 +109,8 @@ const EXERCISES = {
   seated_leg_curl: defaults(3, 12, 75, 'biceps_femoris_long'),
   leg_press: defaults(4, 10, 120, 'vastus_lateralis'),
   preacher_curl: defaults(3, 12, 60, 'biceps_brachii_short'),
+  incline_push_up: defaults(3, 12, 60, 'pectoralis_major_sternocostal'),
+  underhand_lat_pulldown: defaults(4, 10, 90, 'latissimus_dorsi'),
 };
 
 const validExercise = id => typeof id === 'string' && Object.hasOwn(EXERCISES, id);
@@ -336,9 +338,9 @@ export function generatePlan({ goal = 'hypertrophy', daysPerWeek = 4, equipment 
     Object.assign(plan, { goal, equipment, daysPerWeek });
     const cbSets = {
       gym: {
-        cbPull: [['lat_pulldown', 3, '8-12', 90], ['barbell_row', 3, '8-10', 120], ['machine_chest_press', 3, '10-12', 90], ['reverse_pec_deck', 2, '12-15', 60], ['preacher_curl', 3, '10-12', 60]],
-        cbPush: [['bench_press', 3, '6-10', 120], ['incline_press', 2, '8-12', 90], ['pec_deck_fly', 2, '12-15', 75], ['chest_supported_row', 3, '10-12', 90], ['tricep_pushdown', 3, '10-12', 60]],
-        cbLegs: [['barbell_squat', 3, '6-8', 150], ['rdl', 3, '8-10', 120], ['leg_press', 2, '10-12', 120], ['seated_leg_curl', 2, '10-12', 75], ['standing_calf_raise', 4, '12-15', 60], ['lateral_raise', 2, '12-15', 60], ['pallof_press', 2, '12-15', 60]],
+        cbPull: [['lat_pulldown', 4, '8-12', 90], ['barbell_row', 3, '8-10', 120], ['incline_push_up', 4, '10-15', 60], ['bicep_curl', 2, '10-12', 60]],
+        cbPush: [['bench_press', 3, '6-10', 120], ['pec_deck_fly', 2, '12-15', 75], ['underhand_lat_pulldown', 4, '8-12', 90], ['seated_cable_row', 2, '10-12', 90], ['tricep_pushdown', 2, '10-12', 60]],
+        cbLegs: [['barbell_squat', 3, '6-8', 150], ['rdl', 3, '8-10', 120], ['leg_press', 2, '10-12', 120], ['seated_leg_curl', 2, '10-12', 75], ['standing_calf_raise', 5, '12-15', 60], ['chin_up', 2, '6-10', 90], ['lateral_raise', 2, '12-15', 60], ['pallof_press', 2, '12-15', 60]],
         cbCoreA: [['crunch', 3, '15-20', 45], ['side_bend', 3, '12-15', 45]],
         cbCoreB: [['crunch', 2, '15-20', 45], ['side_bend', 2, '12-15', 45]],
       },
@@ -951,21 +953,20 @@ export function savePlannerState(state) {
 }
 
 export function createDefaultWeeklyPlan() {
-  const plan = createBlankPlan('默认周计划 · 背/胸互配 + 腿 + 核心');
+  const plan = createBlankPlan('默认周计划 · 专属背/胸互配 + 腿 + 核心');
   plan.id = DEFAULT_PLAN_ID;
   plan.goal = 'antagonist';
   plan.equipment = 'gym';
   plan.daysPerWeek = 5;
 
-  // 周一：背主导 + 辅胸平衡（back=7.0 组，48h 后周三完全恢复）
+  // 周一：背主导 + 辅胸平衡（正手高位下拉4组 + 杠铃划船 + 退阶俯卧撑4组 + 二头弯举）
   plan.days[0].isRest = false;
   plan.days[0].title = '背主导 + 辅胸平衡';
   plan.days[0].items = [
-    makeWorkoutItem('lat_pulldown', { sets: 3, reps: '8-12', restSec: 90 }),
+    makeWorkoutItem('lat_pulldown', { sets: 4, reps: '8-12', restSec: 90 }),
     makeWorkoutItem('barbell_row', { sets: 3, reps: '8-10', restSec: 120 }),
-    makeWorkoutItem('machine_chest_press', { sets: 3, reps: '10-12', restSec: 90 }),
-    makeWorkoutItem('reverse_pec_deck', { sets: 2, reps: '12-15', restSec: 60 }),
-    makeWorkoutItem('preacher_curl', { sets: 3, reps: '10-12', restSec: 60 }),
+    makeWorkoutItem('incline_push_up', { sets: 4, reps: '10-15', restSec: 60 }),
+    makeWorkoutItem('bicep_curl', { sets: 2, reps: '10-12', restSec: 60 }),
   ];
 
   // 周二：核心激活与恢复（纯核心动作，零上肢未恢复协同肌介入）
@@ -976,15 +977,15 @@ export function createDefaultWeeklyPlan() {
     makeWorkoutItem('side_bend', { sets: 3, reps: '12-15', restSec: 45 }),
   ];
 
-  // 周三：胸主导 + 辅背平衡（全部主动肌与辅助肌 100% 满血就绪）
+  // 周三：胸主导 + 辅背平衡（杠铃卧推 + 蝴蝶机夹胸 + 反手高位下拉4组 + 坐姿划船，胸总量≤7组确保周五满血）
   plan.days[2].isRest = false;
   plan.days[2].title = '胸主导 + 辅背平衡';
   plan.days[2].items = [
     makeWorkoutItem('bench_press', { sets: 3, reps: '6-10', restSec: 120 }),
-    makeWorkoutItem('incline_press', { sets: 2, reps: '8-12', restSec: 90 }),
     makeWorkoutItem('pec_deck_fly', { sets: 2, reps: '12-15', restSec: 75 }),
-    makeWorkoutItem('chest_supported_row', { sets: 3, reps: '10-12', restSec: 90 }),
-    makeWorkoutItem('tricep_pushdown', { sets: 3, reps: '10-12', restSec: 60 }),
+    makeWorkoutItem('underhand_lat_pulldown', { sets: 4, reps: '8-12', restSec: 90 }),
+    makeWorkoutItem('seated_cable_row', { sets: 2, reps: '10-12', restSec: 90 }),
+    makeWorkoutItem('tricep_pushdown', { sets: 2, reps: '10-12', restSec: 60 }),
   ];
 
   // 周四：核心强化与恢复（纯核心动作，零上肢未恢复协同肌介入）
@@ -995,15 +996,16 @@ export function createDefaultWeeklyPlan() {
     makeWorkoutItem('side_bend', { sets: 2, reps: '12-15', restSec: 45 }),
   ];
 
-  // 周五：下肢腿臀 + 肩中束/抗旋（全部主动肌与辅助肌 100% 满血就绪）
+  // 周五：下肢腿臀 + 引体/肩中束（不含牧师凳，全部主动肌与辅助肌 100% 满血就绪）
   plan.days[4].isRest = false;
-  plan.days[4].title = '下肢腿臀 + 肩中束/抗旋';
+  plan.days[4].title = '下肢腿臀 + 引体/肩中束';
   plan.days[4].items = [
     makeWorkoutItem('barbell_squat', { sets: 3, reps: '6-8', restSec: 150 }),
     makeWorkoutItem('rdl', { sets: 3, reps: '8-10', restSec: 120 }),
     makeWorkoutItem('leg_press', { sets: 2, reps: '10-12', restSec: 120 }),
     makeWorkoutItem('seated_leg_curl', { sets: 2, reps: '10-12', restSec: 75 }),
-    makeWorkoutItem('standing_calf_raise', { sets: 4, reps: '12-15', restSec: 60 }),
+    makeWorkoutItem('standing_calf_raise', { sets: 5, reps: '12-15', restSec: 60 }),
+    makeWorkoutItem('chin_up', { sets: 2, reps: '6-10', restSec: 90 }),
     makeWorkoutItem('lateral_raise', { sets: 2, reps: '12-15', restSec: 60 }),
     makeWorkoutItem('pallof_press', { sets: 2, reps: '12-15', restSec: 60 }),
   ];
@@ -1040,7 +1042,7 @@ export function loadPlannerState() {
   if (plans.length) {
     if (!alreadySeeded && !ids.has(DEFAULT_PLAN_ID)) {
       const defPlan = createDefaultWeeklyPlan();
-      const prevIdx = plans.findIndex((p) => p.id === 'default_antag_bc_v2' || p.id === 'default_antag_cb_v1');
+      const prevIdx = plans.findIndex((p) => p.id === 'default_antag_bc_v3' || p.id === 'default_antag_bc_v2' || p.id === 'default_antag_cb_v1');
       const prevDoneSets = prevIdx >= 0
         ? plans[prevIdx].days.reduce((s, d) => s + d.items.reduce((a, it) => a + (it.completedSets?.length || 0), 0), 0)
         : -1;

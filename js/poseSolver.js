@@ -1177,6 +1177,20 @@ export class GymPropsRig {
       this.flatBench.visible = true;
       this.dbR.visible = true;
       this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
+    } else if (propType === 'incline_push_up_bench') {
+      // Stationary crosswise flat bench supporting hands for elevated incline push-up
+      const topY = 0.44;
+      const padY = topY - 0.0325;
+      this.flatBench.rotation.set(0, Math.PI / 2, 0);
+      this.flatBench.position.set(0, 0, 0.76);
+      this.flatPad.position.set(0, padY, 0);
+      const legH = Math.max(0.18, padY - 0.0325 - 0.035);
+      for (let i = 0; i < this.flatLegs.length; i++) {
+        this.flatLegs[i].scale.set(1, legH / 0.39, 1);
+        this.flatLegs[i].position.y = 0.035 + legH * 0.5;
+        this.flatFeet[i].position.y = 0.0175;
+      }
+      this.flatBench.visible = true;
     } else if (propType === 'dumbbells_rear_bench') {
       // Stationary crosswise bench beneath athlete's elevated right foot
       const fR = poseSolver.getBoneWorldPos('foot_r', this._vTmp2);
