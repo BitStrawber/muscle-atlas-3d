@@ -3822,3 +3822,24 @@ html, body {
   background: rgba(226, 232, 240, 0.9);
   color: #475569;
 }
+
+.pi-mtag.rec-warn {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+.pi-mtag.rec-err {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.5);
+}
+:root[data-theme="light"] .pi-mtag.rec-warn {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.36);
+}
+:root[data-theme="light"] .pi-mtag.rec-err {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.36);
+}

@@ -31,6 +31,7 @@ import {
   computePlanVolume,
   computePlanRecovery,
   getBucketIdForBase,
+  getExerciseReadinessInfo,
   loadPlannerState,
   savePlannerState,
   createBlankPlan,
@@ -277,9 +278,7 @@ function getCurrentRecoverySummary() {
 }
 
 function getExerciseReadiness(ex, rec) {
-  if (!ex || !rec?.bucketStatusById) return null;
-  const bId = getBucketIdForBase(ex.primaryBase);
-  return bId ? rec.bucketStatusById.get(bId) || null : null;
+  return getExerciseReadinessInfo(ex, rec);
 }
 
 function getActiveCoveredBy(grp, headBase) {
@@ -1378,9 +1377,9 @@ function renderPlannerLeft() {
           const rInfo = getExerciseReadiness(ex, rec);
           const recTag = rInfo
             ? rInfo.status === 'fatigued'
-              ? `<span class="qadd-rec-tag fatigued">需休${rInfo.remainingH}h</span>`
+              ? `<span class="qadd-rec-tag fatigued" title="${escapeHtml(`${rInfo.isAux ? '辅助肌群' : '主动肌'}「${rInfo.name}」还需约 ${rInfo.remainingH}h 恢复`)}">${rInfo.isAux ? '辅肌' : ''}需休${rInfo.remainingH}h</span>`
               : rInfo.status === 'caution'
-              ? `<span class="qadd-rec-tag caution">余${rInfo.remainingH}h</span>`
+              ? `<span class="qadd-rec-tag caution" title="${escapeHtml(`${rInfo.isAux ? '辅助肌群' : '主动肌'}「${rInfo.name}」还需约 ${rInfo.remainingH}h 满血`)}">${rInfo.isAux ? '辅肌' : ''}余${rInfo.remainingH}h</span>`
               : `<span class="qadd-rec-tag ready">可练</span>`
             : '';
           return `
@@ -1637,10 +1636,15 @@ function renderPlannerInspector() {
           const assistNames = ex?.recruitment?.assists
             ? Object.keys(ex.recruitment.assists).slice(0, 2).map((b) => getShortMuscleZh(b))
             : [];
+          const rInfoItem = ex ? getExerciseReadiness(ex, rec) : null;
+          const recItemTag = rInfoItem && rInfoItem.remainingH > 0
+            ? `<span class="pi-mtag ${rInfoItem.status === 'fatigued' ? 'rec-err' : 'rec-warn'}">⚠️ ${rInfoItem.isAux ? '辅' : '主'}「${escapeHtml(rInfoItem.name)}」余${rInfoItem.remainingH}h</span>`
+            : '';
           const muscleTags = ex
             ? `<div class="pi-muscle-tags">
                 <span class="pi-mtag">主：${escapeHtml(getShortMuscleZh(ex.primaryBase))}</span>
                 ${assistNames.map((n) => `<span class="pi-mtag assist">协：${escapeHtml(n)}</span>`).join('')}
+                ${recItemTag}
               </div>`
             : '';
 
@@ -2491,8 +2495,9 @@ function bindEvents() {
         renderInspector();
         const ex = RIGGED_EXERCISE_MAP[eid];
         const rInfo = getExerciseReadiness(ex, getCurrentRecoverySummary());
-        if (rInfo && rInfo.status === 'fatigued') {
-          showAppNotice(`⚠️ 已加入「${ex ? ex.name : eid}」，但${rInfo.name}还需约 ${rInfo.remainingH}h 恢复（建议${rInfo.readyDayLabel}）`, 3800);
+        if (rInfo && rInfo.remainingH > 0) {
+          const kind = rInfo.isAux ? '辅助肌群' : '主动肌';
+          showAppNotice(`⚠️ 已加入「${ex ? ex.name : eid}」，但${kind}「${rInfo.name}」还需约 ${rInfo.remainingH}h 恢复（建议${rInfo.readyDayLabel}）`, 3800);
         } else {
           showAppNotice(`✓ 已将「${ex ? ex.name : eid}」加入${DAY_LABELS[state.activeDayIndex]}`, 2000);
         }
@@ -2576,9 +2581,9 @@ function bindEvents() {
         const rInfo = getExerciseReadiness(ex, rec);
         const recTag = rInfo
           ? rInfo.status === 'fatigued'
-            ? `<span class="qadd-rec-tag fatigued">需休${rInfo.remainingH}h</span>`
+            ? `<span class="qadd-rec-tag fatigued" title="${escapeHtml(`${rInfo.isAux ? '辅助肌群' : '主动肌'}「${rInfo.name}」还需约 ${rInfo.remainingH}h 恢复`)}">${rInfo.isAux ? '辅肌' : ''}需休${rInfo.remainingH}h</span>`
             : rInfo.status === 'caution'
-            ? `<span class="qadd-rec-tag caution">余${rInfo.remainingH}h</span>`
+            ? `<span class="qadd-rec-tag caution" title="${escapeHtml(`${rInfo.isAux ? '辅助肌群' : '主动肌'}「${rInfo.name}」还需约 ${rInfo.remainingH}h 满血`)}">${rInfo.isAux ? '辅肌' : ''}余${rInfo.remainingH}h</span>`
             : `<span class="qadd-rec-tag ready">可练</span>`
           : '';
         return `<button type="button" class="picker-item ${cnt > 0 ? 'added' : ''}" data-pick-ex="${ex.id}">
@@ -3052,8 +3057,9 @@ function bindEvents() {
         renderInspector();
         const ex = RIGGED_EXERCISE_MAP[eid];
         const rInfo = getExerciseReadiness(ex, getCurrentRecoverySummary());
-        if (rInfo && rInfo.status === 'fatigued') {
-          showAppNotice(`⚠️ 已加入「${ex ? ex.name : eid}」，但${rInfo.name}还需约 ${rInfo.remainingH}h 恢复（建议${rInfo.readyDayLabel}）`, 3800);
+        if (rInfo && rInfo.remainingH > 0) {
+          const kind = rInfo.isAux ? '辅助肌群' : '主动肌';
+          showAppNotice(`⚠️ 已加入「${ex ? ex.name : eid}」，但${kind}「${rInfo.name}」还需约 ${rInfo.remainingH}h 恢复（建议${rInfo.readyDayLabel}）`, 3800);
         } else {
           showAppNotice(`✓ 已将「${ex ? ex.name : eid}」加入${DAY_LABELS[state.activeDayIndex]}`, 2000);
         }
