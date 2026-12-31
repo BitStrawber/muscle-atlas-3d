@@ -1837,6 +1837,7 @@ function renderPlannerInspector() {
           <span>${state.plannerHeatmapScope === 'day' ? '今日肌群有效组数' : '周容量平衡（RP MEV–MAV–MRV）'}</span>
           <span style="color:var(--text-muted)">点 3D 联动</span>
         </div>
+        <div style="font-size:11px;color:var(--text-muted);line-height:1.45;margin-bottom:6px">有效组折算：主动肌 1.0 · 主要协同肌 0.5 · 大重量脊柱稳定 0.25（普通体态维持不计入；徒手卷腹/体侧屈按 0.5–0.6 折算，填负重后按 1.0 计）。</div>
         <div style="display:flex;flex-direction:column;gap:5px">${volRows}</div>
       </div>`
     : `<div class="planner-card">

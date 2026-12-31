@@ -1,7 +1,7 @@
 // 周计划只存训练记录。肌肉热图和容量建议随动作库及计划实时计算。
 export const STORAGE_KEY = 'muscle_atlas_planner_v2';
-export const DEFAULT_PLAN_ID = 'default_user_custom_v4';
-const DEFAULT_SEED_KEY = 'muscle_atlas_default_user_custom_v4_seeded';
+export const DEFAULT_PLAN_ID = 'default_user_custom_v5';
+const DEFAULT_SEED_KEY = 'muscle_atlas_default_user_custom_v5_seeded';
 export const DAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 export const GOAL_OPTIONS = [
   { id: 'hypertrophy', label: '增肌塑形' },
@@ -53,7 +53,7 @@ export const VOLUME_LANDMARKS = [
     'gastrocnemius_medial', 'gastrocnemius_lateral', 'soleus', 'tibialis_anterior',
     'fibularis_longus', 'fibularis_brevis', 'tibialis_posterior',
   ], ['standing_calf_raise', 'jumping_jack', 'squat'], 24),
-  landmark('core', '核心与竖脊肌', 4, 10, 18, [
+  landmark('core', '核心与竖脊肌', 4, 16, 24, [
     'rectus_abdominis', 'external_oblique', 'internal_oblique', 'transversus_abdominis',
     'quadratus_lumborum', 'deep_spinal_muscles', 'pelvic_floor', 'erector_spinae',
   ], ['pallof_press', 'hanging_leg_raise', 'crunch', 'side_bend'], 24),
@@ -339,8 +339,8 @@ export function generatePlan({ goal = 'hypertrophy', daysPerWeek = 4, equipment 
     const cbSets = {
       gym: {
         cbPull: [['lat_pulldown', 4, '8-12', 90], ['barbell_row', 3, '8-10', 120], ['incline_push_up', 4, '10-15', 60], ['bicep_curl', 2, '10-12', 60]],
-        cbPush: [['bench_press', 3, '6-10', 120], ['pec_deck_fly', 2, '12-15', 75], ['underhand_lat_pulldown', 4, '8-12', 90], ['seated_cable_row', 2, '10-12', 90], ['tricep_pushdown', 2, '10-12', 60]],
-        cbLegs: [['barbell_squat', 3, '6-8', 150], ['rdl', 3, '8-10', 120], ['leg_press', 2, '10-12', 120], ['seated_leg_curl', 2, '10-12', 75], ['standing_calf_raise', 5, '12-15', 60], ['chin_up', 2, '6-10', 90], ['lateral_raise', 2, '12-15', 60], ['pallof_press', 2, '12-15', 60]],
+        cbPush: [['bench_press', 4, '6-10', 120], ['pec_deck_fly', 3, '12-15', 75], ['underhand_lat_pulldown', 4, '8-12', 90], ['seated_cable_row', 2, '10-12', 90], ['tricep_pushdown', 3, '10-12', 60]],
+        cbLegs: [['barbell_squat', 3, '6-8', 150], ['rdl', 3, '8-10', 120], ['leg_press', 3, '10-12', 120], ['seated_leg_curl', 2, '10-12', 75], ['standing_calf_raise', 6, '12-15', 60], ['chin_up', 2, '6-10', 90], ['lateral_raise', 2, '12-15', 60], ['pallof_press', 2, '12-15', 60]],
         cbCoreA: [['crunch', 3, '15-20', 45], ['side_bend', 3, '12-15', 45]],
         cbCoreB: [['crunch', 2, '15-20', 45], ['side_bend', 2, '12-15', 45]],
       },
@@ -417,16 +417,16 @@ const CLIP_VOLUME_MAP = {
   },
   chin_up: {
     drives: {
-      latissimus_dorsi: 1, pectoralis_major_sternocostal: 0.66, biceps_brachii_long: 0.6,
-      biceps_brachii_short: 0.6, brachialis: 0.93,
+      latissimus_dorsi: 1.0, teres_major: 0.82, brachialis: 0.85,
+      biceps_brachii_long: 0.78, biceps_brachii_short: 0.76,
     },
-    assists: { pectoralis_major_abdominal: 0.53, trapezius_lower: 0.3, rhomboids: 0.44, teres_major: 0.61 },
+    assists: { rhomboids: 0.62, trapezius_lower: 0.58, pectoralis_major_abdominal: 0.42 },
     holds: { rectus_abdominis: 0.54, gluteus_maximus: 0.23 },
   },
   push_up: {
     drives: {
-      pectoralis_major_clavicular: 0.6, pectoralis_major_sternocostal: 0.84, deltoid_anterior: 1,
-      triceps_long: 0.6, triceps_lateral: 0.9, triceps_medial: 0.86,
+      pectoralis_major_clavicular: 0.6, pectoralis_major_sternocostal: 0.88, deltoid_anterior: 0.78,
+      triceps_long: 0.6, triceps_lateral: 0.78, triceps_medial: 0.74,
     },
     assists: { serratus_anterior: 0.73, pectoralis_major_abdominal: 0.6, pectoralis_minor: 0.3 },
     holds: {
@@ -450,8 +450,8 @@ const CLIP_VOLUME_MAP = {
   },
   pike_push_up: {
     drives: {
-      deltoid_anterior: 0.74, deltoid_lateral: 1, triceps_long: 0.6, triceps_lateral: 0.86,
-      triceps_medial: 0.82,
+      deltoid_anterior: 0.86, deltoid_lateral: 1.0, triceps_long: 0.6, triceps_lateral: 0.78,
+      triceps_medial: 0.74,
     },
     assists: {
       serratus_anterior: 0.75, pectoralis_major_clavicular: 0.49, trapezius_lower: 0.3, trapezius_upper: 0.75,
@@ -463,11 +463,11 @@ const CLIP_VOLUME_MAP = {
   },
   squat: {
     drives: {
-      gluteus_maximus: 0.83, vastus_lateralis: 1, vastus_medialis: 0.74, vastus_intermedius: 0.6,
+      gluteus_maximus: 0.86, vastus_lateralis: 1, vastus_medialis: 0.86, vastus_intermedius: 0.80,
       adductor_magnus: 0.61,
     },
     assists: {
-      gluteus_medius: 0.3, rectus_femoris: 0.56, adductor_longus: 0.46, gastrocnemius_medial: 0.3,
+      gluteus_medius: 0.3, rectus_femoris: 0.66, adductor_longus: 0.46, gastrocnemius_medial: 0.3,
       gastrocnemius_lateral: 0.3, soleus: 0.36,
     },
     holds: {
@@ -501,9 +501,19 @@ const MUSCLE_GROUPS = {
 };
 for (const [group, bases] of Object.entries(MUSCLE_GROUPS)) GROUP_BASES.set(group, bases);
 
-function recruitmentCredits(id, exercise) {
+// 轻负荷徒手核心/有氧在未填写负重时按肌肥大刺激强度折算；填负重后按 1.0 计。
+function exerciseIntensityFactor(id, weightKg) {
+  if (Number(weightKg) > 0) return 1.0;
+  if (id === 'crunch') return 0.6;
+  if (id === 'side_bend') return 0.5;
+  if (id === 'jumping_jack') return 0.35;
+  return 1.0;
+}
+
+function recruitmentCredits(id, exercise, { includeStabilizers = false } = {}) {
   const credits = new Map();
   function record(name, credit) {
+    if (credit <= 0) return;
     const bases = GROUP_BASES.get(name) ?? [name];
     for (const base of bases) {
       if (BUCKET_BY_BASE.has(base)) credits.set(base, Math.max(credits.get(base) ?? 0, credit));
@@ -511,19 +521,30 @@ function recruitmentCredits(id, exercise) {
   }
 
   function readRecruitment(recruitment) {
+    if (!recruitment) return;
     for (const role of ['drives', 'assists', 'holds']) {
       for (const [base, weight] of Object.entries(recruitment?.[role] ?? {})) {
-        const credit = role === 'holds' ? 0.25 : role === 'drives' && weight >= 0.6 ? 1 : 0.5;
+        let credit = 0;
+        if (role === 'drives') {
+          credit = weight >= 0.85 ? 1.0 : weight >= 0.60 ? 0.5 : 0.25;
+        } else if (role === 'assists') {
+          credit = weight >= 0.65 ? 0.5 : weight >= 0.55 ? 0.25 : 0;
+        } else {
+          // 普通体态维持不计入肌肥大有效组；仅大重量脊柱稳定 (≥0.80) 计 0.25 组。
+          credit = includeStabilizers
+            ? (weight >= 0.50 ? 0.25 : 0)
+            : (weight >= 0.80 ? 0.25 : 0);
+        }
         record(base, credit);
       }
     }
   }
 
-  readRecruitment(exercise?.recruitment);
-  if (!credits.size) readRecruitment(CLIP_VOLUME_MAP[id]);
-  if (!credits.size && exercise?.primaryBase) record(exercise.primaryBase, 1);
-  if (!credits.size && exercise?.primaryMuscleGroup) record(exercise.primaryMuscleGroup, 1);
-  if (!credits.size) record(EXERCISES[id].primaryBase, 1);
+  const sourceRec = CLIP_VOLUME_MAP[id] || exercise?.recruitment;
+  if (exercise?.primaryBase) record(exercise.primaryBase, 1.0);
+  else if (exercise?.primaryMuscleGroup) record(exercise.primaryMuscleGroup, 1.0);
+  readRecruitment(sourceRec);
+  if (!credits.size) record(EXERCISES[id].primaryBase, 1.0);
   return credits;
 }
 
@@ -550,7 +571,7 @@ export function computePlanVolume(plan, exercisesMap, dayIndex = null) {
     volumeByBase.set(base, { sets: 0, status: 'none', bucketId: bucket.id });
   }
   const totals = new Map();
-  const dayBucketSets = !daily ? buildDayBucketSets(plan, exercisesMap) : null;
+  const dayBucketSets = !daily ? buildDayBucketSets(plan, exercisesMap, { includeStabilizers: false }) : null;
   let totalSets = 0;
   let totalCompletedSets = 0;
 
@@ -564,18 +585,19 @@ export function computePlanVolume(plan, exercisesMap, dayIndex = null) {
       const sets = numberInRange(item.sets, 0, 0, 100);
       totalSets += sets;
       totalCompletedSets += completedList(item.completedSets, sets).length;
+      const effSets = sets * exerciseIntensityFactor(id, item.weightKg);
       const exercise = exercisesMap instanceof Map ? exercisesMap.get(id) : exercisesMap?.[id];
-      const credits = recruitmentCredits(id, exercise);
+      const credits = recruitmentCredits(id, exercise, { includeStabilizers: false });
 
       // 各肌头独立着色。同一组在同一肌群只取最高贡献，避免多肌头重复计数。
       const perBucket = new Map();
       for (const [base, credit] of credits) {
         const entry = volumeByBase.get(base);
-        entry.sets += sets * credit;
+        entry.sets += effSets * credit;
         perBucket.set(entry.bucketId, Math.max(perBucket.get(entry.bucketId) ?? 0, credit));
       }
       for (const [bucketId, credit] of perBucket) {
-        totals.set(bucketId, (totals.get(bucketId) ?? 0) + sets * credit);
+        totals.set(bucketId, (totals.get(bucketId) ?? 0) + effSets * credit);
       }
     }
   }
@@ -640,7 +662,7 @@ export function getBucketIdForBase(base) {
 export function getExerciseReadinessInfo(exercise, rec) {
   if (!exercise || !rec?.bucketStatusById) return null;
   const primaryBId = getBucketIdForBase(exercise.primaryBase);
-  const credits = recruitmentCredits(exercise.id, exercise);
+  const credits = recruitmentCredits(exercise.id, exercise, { includeStabilizers: true });
   const perBucket = new Map();
   for (const [base, credit] of credits) {
     const bId = BUCKET_BY_BASE.get(base)?.id;
@@ -679,7 +701,7 @@ export function requiredRecoveryHours(bucket, sessionSets, isStrength = false) {
   return Math.round(h / 12) * 12;
 }
 
-function buildDayBucketSets(plan, exercisesMap) {
+function buildDayBucketSets(plan, exercisesMap, { includeStabilizers = false } = {}) {
   return plan.days.map((day) => {
     const map = new Map();
     if (day?.isRest) return map;
@@ -688,8 +710,9 @@ function buildDayBucketSets(plan, exercisesMap) {
       if (!validExercise(id)) continue;
       const sets = numberInRange(item.sets, 0, 0, 100);
       if (sets <= 0) continue;
+      const effSets = sets * exerciseIntensityFactor(id, item.weightKg);
       const exercise = exercisesMap instanceof Map ? exercisesMap.get(id) : exercisesMap?.[id];
-      const credits = recruitmentCredits(id, exercise);
+      const credits = recruitmentCredits(id, exercise, { includeStabilizers });
       const perBucket = new Map();
       for (const [base, credit] of credits) {
         const bId = BUCKET_BY_BASE.get(base)?.id;
@@ -697,7 +720,7 @@ function buildDayBucketSets(plan, exercisesMap) {
         perBucket.set(bId, Math.max(perBucket.get(bId) ?? 0, credit));
       }
       for (const [bId, credit] of perBucket) {
-        map.set(bId, (map.get(bId) ?? 0) + sets * credit);
+        map.set(bId, (map.get(bId) ?? 0) + effSets * credit);
       }
     }
     return map;
@@ -766,7 +789,8 @@ export function computePlanRecovery(plan, exercisesMap, dayIndex = 0) {
   const safeDay = Number.isInteger(dayIndex) && dayIndex >= 0 && dayIndex <= 6 ? dayIndex : 0;
   const isStrength = plan?.goal === 'strength';
   const available = HOME_EXERCISES[plan?.equipment];
-  const dayBucketSets = buildDayBucketSets(plan, exercisesMap);
+  const fatigueDaySets = buildDayBucketSets(plan, exercisesMap, { includeStabilizers: false });
+  const demandDaySets = buildDayBucketSets(plan, exercisesMap, { includeStabilizers: true });
 
   const weekAlerts = [];
   const dayHasAlert = [false, false, false, false, false, false, false];
@@ -777,8 +801,9 @@ export function computePlanRecovery(plan, exercisesMap, dayIndex = 0) {
     if (day?.isRest || !(day?.items?.length)) continue;
     activeDays++;
     for (const bucket of VOLUME_LANDMARKS) {
-      const setsToday = dayBucketSets[d].get(bucket.id) ?? 0;
-      const r = evalDayBucketReadiness(bucket, d, dayBucketSets, isStrength);
+      const fatigueSetsToday = fatigueDaySets[d].get(bucket.id) ?? 0;
+      const setsToday = demandDaySets[d].get(bucket.id) ?? 0;
+      const r = evalDayBucketReadiness(bucket, d, fatigueDaySets, isStrength);
       if (setsToday >= 3.5 && r.remainingH > 12) {
         weekAlerts.push({
           type: 'recovery',
@@ -816,7 +841,7 @@ export function computePlanRecovery(plan, exercisesMap, dayIndex = 0) {
         });
         dayHasAlert[d] = true;
       }
-      if (setsToday > 10.5) {
+      if (fatigueSetsToday > 10.5) {
         weekAlerts.push({
           type: 'junk_volume',
           severity: 'warn',
@@ -825,7 +850,7 @@ export function computePlanRecovery(plan, exercisesMap, dayIndex = 0) {
           bucketName: bucket.name,
           remainingH: 0,
           readyDayLabel: DAY_LABELS[d],
-          message: `${DAY_LABELS[d]}「${bucket.name}」单次达 ${setsToday.toFixed(1)} 组，超过单日推荐上限（8–10 组），建议拆分到其他训练日`,
+          message: `${DAY_LABELS[d]}「${bucket.name}」单次达 ${fatigueSetsToday.toFixed(1)} 组，超过单日推荐上限（8–10 组），建议拆分到其他训练日`,
         });
         dayHasAlert[d] = true;
       }
@@ -846,7 +871,7 @@ export function computePlanRecovery(plan, exercisesMap, dayIndex = 0) {
   }
 
   const buckets = VOLUME_LANDMARKS.map((bucket) => {
-    const entry = evalDayBucketReadiness(bucket, safeDay, dayBucketSets, isStrength);
+    const entry = evalDayBucketReadiness(bucket, safeDay, fatigueDaySets, isStrength);
     entry.suggestedExercises = bucket.suggestedExercises.filter((id) => !available || available.has(id));
     return entry;
   });
@@ -981,11 +1006,11 @@ export function createDefaultWeeklyPlan() {
   plan.days[2].isRest = false;
   plan.days[2].title = '胸主导 + 辅背平衡';
   plan.days[2].items = [
-    makeWorkoutItem('bench_press', { sets: 3, reps: '6-10', restSec: 120 }),
-    makeWorkoutItem('pec_deck_fly', { sets: 2, reps: '12-15', restSec: 75 }),
+    makeWorkoutItem('bench_press', { sets: 4, reps: '6-10', restSec: 120 }),
+    makeWorkoutItem('pec_deck_fly', { sets: 3, reps: '12-15', restSec: 75 }),
     makeWorkoutItem('underhand_lat_pulldown', { sets: 4, reps: '8-12', restSec: 90 }),
     makeWorkoutItem('seated_cable_row', { sets: 2, reps: '10-12', restSec: 90 }),
-    makeWorkoutItem('tricep_pushdown', { sets: 2, reps: '10-12', restSec: 60 }),
+    makeWorkoutItem('tricep_pushdown', { sets: 3, reps: '10-12', restSec: 60 }),
   ];
 
   // 周四：核心强化与恢复（纯核心动作，零上肢未恢复协同肌介入）
@@ -1002,9 +1027,9 @@ export function createDefaultWeeklyPlan() {
   plan.days[4].items = [
     makeWorkoutItem('barbell_squat', { sets: 3, reps: '6-8', restSec: 150 }),
     makeWorkoutItem('rdl', { sets: 3, reps: '8-10', restSec: 120 }),
-    makeWorkoutItem('leg_press', { sets: 2, reps: '10-12', restSec: 120 }),
+    makeWorkoutItem('leg_press', { sets: 3, reps: '10-12', restSec: 120 }),
     makeWorkoutItem('seated_leg_curl', { sets: 2, reps: '10-12', restSec: 75 }),
-    makeWorkoutItem('standing_calf_raise', { sets: 5, reps: '12-15', restSec: 60 }),
+    makeWorkoutItem('standing_calf_raise', { sets: 6, reps: '12-15', restSec: 60 }),
     makeWorkoutItem('chin_up', { sets: 2, reps: '6-10', restSec: 90 }),
     makeWorkoutItem('lateral_raise', { sets: 2, reps: '12-15', restSec: 60 }),
     makeWorkoutItem('pallof_press', { sets: 2, reps: '12-15', restSec: 60 }),
@@ -1042,7 +1067,7 @@ export function loadPlannerState() {
   if (plans.length) {
     if (!alreadySeeded && !ids.has(DEFAULT_PLAN_ID)) {
       const defPlan = createDefaultWeeklyPlan();
-      const prevIdx = plans.findIndex((p) => p.id === 'default_antag_bc_v3' || p.id === 'default_antag_bc_v2' || p.id === 'default_antag_cb_v1');
+      const prevIdx = plans.findIndex((p) => p.id === 'default_user_custom_v4' || p.id === 'default_antag_bc_v3' || p.id === 'default_antag_bc_v2' || p.id === 'default_antag_cb_v1');
       const prevDoneSets = prevIdx >= 0
         ? plans[prevIdx].days.reduce((s, d) => s + d.items.reduce((a, it) => a + (it.completedSets?.length || 0), 0), 0)
         : -1;
