@@ -1694,10 +1694,13 @@ function renderPlannerInspector() {
                 }).join('')}</div>`
               : '';
           const targetStr = state.plannerHeatmapScope === 'day' ? `${b.sets.toFixed(1)} 组` : `${b.sets.toFixed(1)} / ${b.mev}–${b.mav} 组`;
+          const freqPill = state.plannerHeatmapScope !== 'day' && b.freq > 0
+            ? `<span class="freq-pill ${b.freq >= 2 ? 'hi' : ''}">${b.freq}次/周</span>`
+            : '';
           return `
             <div class="vol-row" data-bucket-id="${b.id}" ${active}>
               <div class="vol-top">
-                <span><strong>${escapeHtml(b.name)}</strong> <span style="color:var(--text-muted)">${targetStr}</span></span>
+                <span><strong>${escapeHtml(b.name)}</strong> ${freqPill} <span style="color:var(--text-muted)">${targetStr}</span></span>
                 <span class="vol-badge ${b.status}">${statusText[b.status] || b.status}</span>
               </div>
               <div class="vol-track"><div class="vol-fill ${b.status}" style="width:${pct}%"></div></div>
@@ -1768,6 +1771,40 @@ function renderPlannerInspector() {
       </div>`
     : `<div class="planner-ok-strip"><span>✓ 本周全部训练日恢复间隔合理，无背靠背撞车！</span></div>`;
 
+  const balanceCard = state.plannerHeatmapScope !== 'day' && vol?.balance
+    ? (() => {
+        const bal = vol.balance;
+        const ppText = bal.pushPullRatio !== null ? `1 : ${bal.pushPullRatio}` : '待补充';
+        const ppLabel = bal.pushPullStatus === 'optimal' ? '护肩均衡' : bal.pushPullStatus === 'push_heavy' ? '偏推补背' : bal.pushPullStatus === 'pull_heavy' ? '偏拉补胸' : '待完善';
+        const qhText = bal.quadHamRatio !== null ? `1 : ${bal.quadHamRatio}` : '待补充';
+        const qhLabel = bal.quadHamStatus === 'optimal' ? '前后均衡' : bal.quadHamStatus === 'quad_heavy' ? '补后链' : bal.quadHamStatus === 'ham_heavy' ? '补股四' : '待完善';
+        const fOk = bal.chestFreq >= 2 && bal.backFreq >= 2;
+        return `<div class="planner-card">
+          <div class="planner-card-title">
+            <span>⚖️ 结构平衡与频率诊断</span>
+            <span style="color:var(--text-muted)">拮抗护关节</span>
+          </div>
+          <div class="balance-diag-grid">
+            <div class="bd-cell">
+              <span class="bd-label">胸背推拉比</span>
+              <strong class="bd-val">${ppText}</strong>
+              <span class="bd-tag ${bal.pushPullStatus === 'optimal' ? 'ok' : 'warn'}">${ppLabel}</span>
+            </div>
+            <div class="bd-cell">
+              <span class="bd-label">股四/腘绳比</span>
+              <strong class="bd-val">${qhText}</strong>
+              <span class="bd-tag ${bal.quadHamStatus === 'optimal' ? 'ok' : 'warn'}">${qhLabel}</span>
+            </div>
+            <div class="bd-cell">
+              <span class="bd-label">胸背周频率</span>
+              <strong class="bd-val">胸 ${bal.chestFreq}次 · 背 ${bal.backFreq}次</strong>
+              <span class="bd-tag ${fOk ? 'ok' : 'warn'}">${fOk ? '高频促增长' : '可拆2次/周'}</span>
+            </div>
+          </div>
+        </div>`;
+      })()
+    : '';
+
   const tabBody = state.plannerTab === 'recovery'
     ? `<div class="planner-card">
         <div class="planner-btn-row">
@@ -1785,7 +1822,8 @@ function renderPlannerInspector() {
         <div style="display:flex;flex-direction:column;gap:6px">${recRows}</div>
       </div>`
     : state.plannerTab === 'volume'
-    ? `<div class="planner-card">
+    ? `${balanceCard}
+      <div class="planner-card">
         <div class="planner-btn-row">
           <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'week' ? 'active' : ''}" data-hm-scope="week">3D 本周总容量</button>
           <button type="button" class="planner-ghost-btn ${state.plannerHeatmapScope === 'day' ? 'active' : ''}" data-hm-scope="day">3D 今日肌群</button>

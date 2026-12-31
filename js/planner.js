@@ -1,10 +1,11 @@
 // 周计划只存训练记录。肌肉热图和容量建议随动作库及计划实时计算。
 export const STORAGE_KEY = 'muscle_atlas_planner_v2';
-export const DEFAULT_PLAN_ID = 'default_bcl_core_v1';
-const DEFAULT_SEED_KEY = 'muscle_atlas_default_bcl_seeded';
+export const DEFAULT_PLAN_ID = 'default_antag_cb_v1';
+const DEFAULT_SEED_KEY = 'muscle_atlas_default_antag_cb_seeded';
 export const DAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 export const GOAL_OPTIONS = [
   { id: 'hypertrophy', label: '增肌塑形' },
+  { id: 'antagonist', label: '胸背互配（主辅拮抗）' },
   { id: 'strength', label: '力量强化' },
   { id: 'fat_loss', label: '减脂保持' },
   { id: 'rehab_posture', label: '体态与肩髋稳定' },
@@ -322,6 +323,65 @@ export function generatePlan({ goal = 'hypertrophy', daysPerWeek = 4, equipment 
   if (!Number.isInteger(daysPerWeek) || !SCHEDULES[daysPerWeek]) throw new Error('每周训练天数应为 2 至 6 天。');
 
   const posture = goal === 'rehab_posture';
+  const antagonist = goal === 'antagonist';
+
+  if (antagonist) {
+    if (daysPerWeek === 5 && equipment === 'gym') {
+      const plan = createDefaultWeeklyPlan();
+      plan.id = newId();
+      plan.name = '胸背互配（主辅拮抗） · 每周5练';
+      return plan;
+    }
+    const plan = createBlankPlan(`胸背互配（主辅拮抗） · 每周${daysPerWeek}练`);
+    Object.assign(plan, { goal, equipment, daysPerWeek });
+    const cbSets = {
+      gym: {
+        cbPush: [['bench_press', 3, '6-10', 120], ['incline_press', 2, '8-12', 90], ['pec_deck_fly', 2, '12-15', 75], ['chest_supported_row', 3, '10-12', 90], ['tricep_pushdown', 3, '10-12', 60]],
+        cbPull: [['lat_pulldown', 3, '8-12', 90], ['barbell_row', 3, '8-10', 120], ['seated_cable_row', 2, '10-12', 90], ['machine_chest_press', 3, '10-12', 90], ['reverse_pec_deck', 2, '12-15', 60], ['preacher_curl', 3, '10-12', 60]],
+        cbLegs: [['barbell_squat', 3, '6-8', 150], ['rdl', 3, '8-10', 120], ['leg_press', 2, '10-12', 120], ['seated_leg_curl', 2, '10-12', 75], ['standing_calf_raise', 4, '12-15', 60], ['lateral_raise', 2, '12-15', 60]],
+        cbCoreA: [['pallof_press', 2, '12-15', 60], ['crunch', 2, '15-20', 45], ['side_bend', 2, '12-15', 45]],
+        cbCoreB: [['hanging_leg_raise', 2, '10-12', 60], ['pallof_press', 2, '12-15', 60]],
+      },
+      dumbbell: {
+        cbPush: [['incline_press', 3, '8-12', 90], ['push_up', 3, '10-15', 60], ['single_arm_db_row', 3, '10-12', 90], ['lateral_raise', 2, '12-15', 60], ['overhead_tricep_ext', 2, '10-12', 60]],
+        cbPull: [['single_arm_db_row', 3, '8-12', 90], ['rear_delt_fly', 3, '12-15', 60], ['incline_press', 2, '10-12', 90], ['hammer_curl', 3, '10-12', 60]],
+        cbLegs: [['goblet_squat', 3, '8-12', 90], ['bulgarian_split_squat', 3, '8-10', 90], ['forward_lunge', 2, '10-12', 90], ['standing_calf_raise', 4, '12-15', 60]],
+        cbCoreA: [['crunch', 3, '15-20', 45], ['side_bend', 2, '12-15', 45]],
+        cbCoreB: [['side_bend', 2, '12-15', 45], ['crunch', 2, '15-20', 45]],
+      },
+      bodyweight: {
+        cbPush: [['push_up', 4, '10-15', 60], ['chest_dip', 3, '8-12', 90], ['chin_up', 2, '6-10', 90], ['pike_push_up', 2, '8-12', 90]],
+        cbPull: [['chin_up', 4, '6-10', 120], ['push_up', 3, '10-15', 60], ['hanging_leg_raise', 2, '10-12', 60]],
+        cbLegs: [['squat', 4, '12-20', 60], ['jumping_jack', 2, '20-30', 45], ['standing_calf_raise', 3, '15-20', 45]],
+        cbCoreA: [['crunch', 3, '15-20', 45], ['side_bend', 2, '12-15', 45]],
+        cbCoreB: [['hanging_leg_raise', 2, '10-12', 60], ['side_bend', 2, '12-15', 45]],
+      },
+    }[equipment];
+    const cbTitles = {
+      cbPush: '胸主导 + 辅背平衡',
+      cbPull: '背主导 + 辅胸平衡',
+      cbLegs: '下肢腿臀 + 肩中束',
+      cbCoreA: '核心激活与恢复',
+      cbCoreB: '核心强化与恢复',
+    };
+    const cbSched = {
+      2: ['cbPush', null, null, 'cbPull'],
+      3: ['cbPush', null, 'cbPull', null, 'cbLegs'],
+      4: ['cbPush', 'cbLegs', null, 'cbPull', 'cbCoreA'],
+      5: ['cbPush', 'cbCoreA', 'cbPull', 'cbCoreB', 'cbLegs'],
+      6: ['cbPush', 'cbCoreA', 'cbPull', 'cbLegs', 'cbPush', 'cbPull'],
+    }[daysPerWeek];
+    cbSched.forEach((key, index) => {
+      if (!key) return;
+      const day = plan.days[index];
+      day.title = cbTitles[key];
+      day.isRest = false;
+      const list = cbSets[key] || cbSets.cbCoreA;
+      day.items = list.map(([id, sets, reps, restSec]) => makeWorkoutItem(id, { sets, reps, restSec }));
+    });
+    return plan;
+  }
+
   const split = posture ? '肩髋稳定' : ['全身', '推拉腿', '上下肢', '推拉腿与上下肢', '双循环推拉腿'][daysPerWeek - 2];
   const plan = createBlankPlan(`${option.label} · 每周${daysPerWeek}练 · ${split}`);
   Object.assign(plan, { goal, equipment, daysPerWeek });
@@ -488,6 +548,7 @@ export function computePlanVolume(plan, exercisesMap, dayIndex = null) {
     volumeByBase.set(base, { sets: 0, status: 'none', bucketId: bucket.id });
   }
   const totals = new Map();
+  const dayBucketSets = !daily ? buildDayBucketSets(plan, exercisesMap) : null;
   let totalSets = 0;
   let totalCompletedSets = 0;
 
@@ -520,6 +581,9 @@ export function computePlanVolume(plan, exercisesMap, dayIndex = null) {
   const available = HOME_EXERCISES[plan.equipment];
   const buckets = VOLUME_LANDMARKS.map(bucket => {
     const sets = totals.get(bucket.id) ?? 0;
+    const freq = dayBucketSets
+      ? dayBucketSets.reduce((n, m) => n + ((m.get(bucket.id) ?? 0) >= 2.0 ? 1 : 0), 0)
+      : 0;
     for (const base of bucket.bases) {
       const entry = volumeByBase.get(base);
       entry.status = volumeStatus(entry.sets, bucket, daily);
@@ -528,6 +592,7 @@ export function computePlanVolume(plan, exercisesMap, dayIndex = null) {
       ...bucket,
       suggestedExercises: bucket.suggestedExercises.filter(id => !available || available.has(id)),
       sets,
+      freq,
       status: volumeStatus(sets, bucket, daily),
       ratio: Math.min(1, sets / (daily ? 10 : bucket.mrv)),
     };
@@ -542,7 +607,26 @@ export function computePlanVolume(plan, exercisesMap, dayIndex = null) {
     }))
     .sort((a, b) => b.deficit - a.deficit || b.mev - a.mev);
 
-  return { totalSets, totalCompletedSets, buckets, volumeByBase, gaps };
+  let balance = null;
+  if (!daily) {
+    const chestSets = totals.get('chest') ?? 0;
+    const backSets = totals.get('back') ?? 0;
+    const quadSets = totals.get('quads') ?? 0;
+    const hamSets = totals.get('hamstrings') ?? 0;
+    const pushPullRatio = chestSets > 0 ? +(backSets / chestSets).toFixed(2) : null;
+    const pushPullStatus = chestSets > 0 && backSets > 0
+      ? backSets < chestSets * 0.9 ? 'push_heavy' : backSets > chestSets * 1.65 ? 'pull_heavy' : 'optimal'
+      : 'incomplete';
+    const quadHamRatio = quadSets > 0 ? +(hamSets / quadSets).toFixed(2) : null;
+    const quadHamStatus = quadSets > 0 && hamSets > 0
+      ? hamSets < quadSets * 0.65 ? 'quad_heavy' : hamSets > quadSets * 1.55 ? 'ham_heavy' : 'optimal'
+      : 'incomplete';
+    const chestFreq = buckets.find(b => b.id === 'chest')?.freq ?? 0;
+    const backFreq = buckets.find(b => b.id === 'back')?.freq ?? 0;
+    balance = { chestSets, backSets, pushPullRatio, pushPullStatus, quadSets, hamSets, quadHamRatio, quadHamStatus, chestFreq, backFreq };
+  }
+
+  return { totalSets, totalCompletedSets, buckets, volumeByBase, gaps, balance };
 }
 
 // --- Muscle Recovery Period & Schedule Conflict Analysis (NSCA / Schoenfeld / RP) ---
@@ -825,21 +909,21 @@ export function savePlannerState(state) {
 }
 
 export function createDefaultWeeklyPlan() {
-  const plan = createBlankPlan('默认周计划 · 背/胸/腿 + 穿插核心');
+  const plan = createBlankPlan('默认周计划 · 胸背互配 + 腿 + 核心');
   plan.id = DEFAULT_PLAN_ID;
-  plan.goal = 'hypertrophy';
+  plan.goal = 'antagonist';
   plan.equipment = 'gym';
   plan.daysPerWeek = 5;
 
-  // 周一：背部与拉力
+  // 周一：胸主导 + 辅背平衡（护肩拮抗，背部周频 2× 且不撞周三）
   plan.days[0].isRest = false;
-  plan.days[0].title = '背部与拉力';
+  plan.days[0].title = '胸主导 + 辅背平衡';
   plan.days[0].items = [
-    makeWorkoutItem('lat_pulldown', { sets: 3, reps: '8-12', restSec: 90 }),
-    makeWorkoutItem('barbell_row', { sets: 3, reps: '8-10', restSec: 120 }),
-    makeWorkoutItem('seated_cable_row', { sets: 2, reps: '10-12', restSec: 90 }),
-    makeWorkoutItem('face_pull', { sets: 2, reps: '12-15', restSec: 60 }),
-    makeWorkoutItem('bicep_curl', { sets: 3, reps: '10-12', restSec: 60 }),
+    makeWorkoutItem('bench_press', { sets: 3, reps: '6-10', restSec: 120 }),
+    makeWorkoutItem('incline_press', { sets: 2, reps: '8-12', restSec: 90 }),
+    makeWorkoutItem('pec_deck_fly', { sets: 2, reps: '12-15', restSec: 75 }),
+    makeWorkoutItem('chest_supported_row', { sets: 3, reps: '10-12', restSec: 90 }),
+    makeWorkoutItem('tricep_pushdown', { sets: 3, reps: '10-12', restSec: 60 }),
   ];
 
   // 周二：核心激活与恢复
@@ -851,15 +935,16 @@ export function createDefaultWeeklyPlan() {
     makeWorkoutItem('side_bend', { sets: 2, reps: '12-15', restSec: 45 }),
   ];
 
-  // 周三：胸部与推力
+  // 周三：背主导 + 辅胸平衡（巩固胸部周频 2×，低疲劳不超负荷）
   plan.days[2].isRest = false;
-  plan.days[2].title = '胸部与推力';
+  plan.days[2].title = '背主导 + 辅胸平衡';
   plan.days[2].items = [
-    makeWorkoutItem('bench_press', { sets: 3, reps: '8-10', restSec: 120 }),
-    makeWorkoutItem('incline_press', { sets: 3, reps: '8-12', restSec: 90 }),
-    makeWorkoutItem('cable_fly', { sets: 3, reps: '12-15', restSec: 60 }),
-    makeWorkoutItem('lateral_raise', { sets: 2, reps: '12-15', restSec: 60 }),
-    makeWorkoutItem('tricep_pushdown', { sets: 3, reps: '10-12', restSec: 60 }),
+    makeWorkoutItem('lat_pulldown', { sets: 3, reps: '8-12', restSec: 90 }),
+    makeWorkoutItem('barbell_row', { sets: 3, reps: '8-10', restSec: 120 }),
+    makeWorkoutItem('seated_cable_row', { sets: 2, reps: '10-12', restSec: 90 }),
+    makeWorkoutItem('machine_chest_press', { sets: 3, reps: '10-12', restSec: 90 }),
+    makeWorkoutItem('reverse_pec_deck', { sets: 2, reps: '12-15', restSec: 60 }),
+    makeWorkoutItem('preacher_curl', { sets: 3, reps: '10-12', restSec: 60 }),
   ];
 
   // 周四：核心强化与恢复
@@ -870,15 +955,16 @@ export function createDefaultWeeklyPlan() {
     makeWorkoutItem('pallof_press', { sets: 2, reps: '12-15', restSec: 60 }),
   ];
 
-  // 周五：腿臀与下肢
+  // 周五：下肢腿臀 + 肩中束
   plan.days[4].isRest = false;
-  plan.days[4].title = '腿臀与下肢';
+  plan.days[4].title = '下肢腿臀 + 肩中束';
   plan.days[4].items = [
     makeWorkoutItem('barbell_squat', { sets: 3, reps: '6-8', restSec: 150 }),
     makeWorkoutItem('rdl', { sets: 3, reps: '8-10', restSec: 120 }),
-    makeWorkoutItem('bulgarian_split_squat', { sets: 2, reps: '8-10', restSec: 90 }),
-    makeWorkoutItem('hip_thrust', { sets: 2, reps: '10-12', restSec: 90 }),
+    makeWorkoutItem('leg_press', { sets: 2, reps: '10-12', restSec: 120 }),
+    makeWorkoutItem('seated_leg_curl', { sets: 2, reps: '10-12', restSec: 75 }),
     makeWorkoutItem('standing_calf_raise', { sets: 4, reps: '12-15', restSec: 60 }),
+    makeWorkoutItem('lateral_raise', { sets: 2, reps: '12-15', restSec: 60 }),
   ];
 
   // 周六、周日：休息日
