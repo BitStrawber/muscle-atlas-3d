@@ -2948,7 +2948,7 @@ export const RIGGED_EXERCISES = [
     type: '固定器械下肢大复合',
     equipmentLabel: '45° 斜向倒蹬机',
     prop: 'leg_press_machine',
-    camera: { azimuth: 56, elevation: 18, distance: 2.58, target: [0, 0.80, 0.34] },
+    camera: { azimuth: 62, elevation: 14, distance: 3.18, target: [0, 0.78, 0.14] },
     primaryMuscleGroup: 'quadriceps',
     primaryBase: 'vastus_lateralis',
     resistanceDir: [0, -0.71, -0.71],
@@ -2961,22 +2961,42 @@ export const RIGGED_EXERCISES = [
     },
     poseA: {
       grounded: false,
-      rootOffset: [0, -0.34, -0.10],
-      joints: { root: { flexion: -50 }, neck_01: { flexion: 14 } },
+      rootOffset: [0, -0.02, 0.50],
+      joints: { root: { flexion: -55 }, neck_01: { flexion: 16 } },
       spine: { flexion: -4 },
-      bilateral: { scapula: { protraction: -6, elevation: -4 }, thigh: { flexion: 108, abduction: 12 }, shin: { flexion: 108 }, foot: { dorsiflexion: 16 } },
+      bilateral: { scapula: { protraction: -6, elevation: -4 }, thigh: { flexion: 143, abduction: 10 }, shin: { flexion: 109 }, foot: { dorsiflexion: 33 } },
     },
     poseB: {
       grounded: false,
-      rootOffset: [0, -0.34, -0.10],
-      joints: { root: { flexion: -50 }, neck_01: { flexion: 14 } },
+      rootOffset: [0, -0.02, 0.50],
+      joints: { root: { flexion: -55 }, neck_01: { flexion: 16 } },
       spine: { flexion: -4 },
-      bilateral: { scapula: { protraction: -6, elevation: -4 }, thigh: { flexion: 72, abduction: 10 }, shin: { flexion: 12 }, foot: { dorsiflexion: 6 } },
+      bilateral: { scapula: { protraction: -6, elevation: -4 }, thigh: { flexion: 94, abduction: 10 }, shin: { flexion: 15 }, foot: { dorsiflexion: -6 } },
     },
     ikSpec(t, sm, solver) {
+      // Exact analytical 45° linear leg press kinematics matching low twin chrome rails + -42° diamond footplate!
+      const s = (1 - t) * 0.34;
+      const dz = 0.51 - 0.7071 * s;
+      const dy = 0.635 - 0.7071 * s;
+      const d = Math.hypot(dz, dy);
+      const L1 = 0.4223;
+      const L2 = 0.3995;
+      const phi = Math.atan2(dz, -dy) * (180 / Math.PI);
+      const cosA = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
+      const cosK = Math.max(-1, Math.min(1, (L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2)));
+      const alpha = Math.acos(cosA) * (180 / Math.PI);
+      const kneeFlex = 180 - Math.acos(cosK) * (180 / Math.PI);
+      const thighFlex = (phi + alpha) - 55;
+      const shinWorld = (phi + alpha) - kneeFlex;
+      const footDf = 32.9 - 0.875 * (shinWorld - 89.0);
       const pel = solver.getBoneWorldPos('pelvis');
       return {
-        targetL: [0.30, pel.y + 0.04, pel.z + 0.08],
+        bilateral: {
+          thigh: { flexion: thighFlex, abduction: 10 },
+          shin: { flexion: kneeFlex },
+          foot: { dorsiflexion: footDf },
+        },
+        targetL: [0.31, pel.y - 0.02, pel.z + 0.08],
         poleL: [0.46, -0.35, -0.82],
         grip: 'neutral',
         fist: 1.0,

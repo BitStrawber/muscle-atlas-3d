@@ -1057,6 +1057,8 @@ export class ForceLineEngine {
         const rLabel =
           rDir.y > 0.35
             ? '↑ 钢索拉力阻力'
+            : rDir.y < -0.35 && Math.abs(rDir.z) > 0.35
+            ? '↙ 45° 滑车斜向阻力'
             : Math.abs(rDir.x) > 0.35
             ? '← 侧向抗旋转阻力'
             : Math.abs(rDir.z) > 0.35

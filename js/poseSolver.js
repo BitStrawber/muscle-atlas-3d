@@ -410,13 +410,20 @@ export class PoseSolver {
       }
     }
 
-    // 8. Run Exact 2-Bone Analytical Arm IK if provided!
+    // 8. Run Exact 2-Bone Analytical Arm IK (and optional analytical lower-limb overrides) if provided!
     if (ikSpec) {
       const sL = this.getBoneWorldPos('upper_arm_l', this._vA);
       const sR = this.getBoneWorldPos('upper_arm_r', this._vB);
       this._vShoulderMid.copy(sL).add(sR).multiplyScalar(0.5);
 
       const solved = ikSpec(t, this._vShoulderMid, this);
+      if (solved && solved.bilateral) {
+        for (const [base, dofs] of Object.entries(solved.bilateral)) {
+          this._applyJointDof(`${base}_l`, dofs);
+          this._applyJointDof(`${base}_r`, dofs);
+        }
+        this.rigRoot.updateMatrixWorld(true);
+      }
       if (solved && solved.targetL && solved.poleL) {
         const tL = new THREE.Vector3(solved.targetL[0], solved.targetL[1], solved.targetL[2]);
         const pL = new THREE.Vector3(solved.poleL[0], solved.poleL[1], solved.poleL[2]);
@@ -802,48 +809,124 @@ export class GymPropsRig {
     this.legMachine.visible = false;
     this.group.add(this.legMachine);
 
-    // 15. 45° Incline Leg Press Machine (A-frame + reclined backrest + twin chrome rails + sliding foot sled)
+    // 15. Commercial 45° Linear Leg Press (grounded twin-runner chassis + 35° backrest + tilted seat + safety levers + LOW twin 45° chrome rails + sliding sled carriage with elevated diamond footplate & low weight horns!)
     this.legPressMachine = new THREE.Group();
-    this.lpBase = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.05, 1.56), frameMat);
-    this.lpSeat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.07, 0.36), benchPadMat);
-    this.lpBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.08), benchPadMat);
+    // Welded floor base runners & 4 transverse crossbeams
+    const lpRunnerGeo = new THREE.BoxGeometry(0.065, 0.06, 2.04);
+    this.lpRunnerL = new THREE.Mesh(lpRunnerGeo, frameMat);
+    this.lpRunnerR = new THREE.Mesh(lpRunnerGeo, frameMat);
+    this.lpRunnerL.castShadow = true;
+    this.lpRunnerR.castShadow = true;
+    this.lpCrossBeams = [];
+    for (let i = 0; i < 4; i++) {
+      const cb = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.055, 0.065), frameMat);
+      cb.receiveShadow = true;
+      this.lpCrossBeams.push(cb);
+      this.legPressMachine.add(cb);
+    }
+    // Reclined 35° backrest + headrest + seamless angled seat + structural spine & struts
+    this.lpBack = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.78, 0.08), benchPadMat);
     this.lpBack.castShadow = true;
-    this.lpBackPost = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.08), frameMat);
-    const lpRailGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.55, 12);
+    this.lpHeadrest = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.09), benchPadMat);
+    this.lpHeadrest.castShadow = true;
+    this.lpBackSpine = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.84, 0.06), frameMat);
+    this.lpBackPost = new THREE.Mesh(armSegGeo, frameMat);
+    this.lpSeat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.075, 0.34), benchPadMat);
+    this.lpSeat.castShadow = true;
+    this.lpSeatPost = new THREE.Mesh(armSegGeo, frameMat);
+    // Rigid side grip handle posts + handles + yellow safety catch levers
+    this.lpHandlePostL = new THREE.Mesh(armSegGeo, frameMat);
+    this.lpHandlePostR = new THREE.Mesh(armSegGeo, frameMat);
+    this.lpHandleL = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 10), plateMat);
+    this.lpHandleL.rotation.x = Math.PI / 2;
+    this.lpHandleR = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.26, 10), plateMat);
+    this.lpHandleR.rotation.x = Math.PI / 2;
+    this.lpSafetyLeverL = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.032, 0.22), pinMat);
+    this.lpSafetyLeverR = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.032, 0.22), pinMat);
+    // Low twin parallel 45° chrome guide rails (x = ±0.26) + bottom brackets + rubber bumpers + front stanchion columns + diagonal braces
+    const lpRailGeo = new THREE.CylinderGeometry(0.022, 0.022, 1.48, 12);
     this.lpRailL = new THREE.Mesh(lpRailGeo, chromeMat);
     this.lpRailR = new THREE.Mesh(lpRailGeo, chromeMat);
-    this.lpRailTopCap = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.07, 0.09), frameMat);
-    this.lpRailPostL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.18, 0.06), frameMat);
-    this.lpRailPostR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.18, 0.06), frameMat);
-    this.lpHandleL = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 10), plateMat);
-    this.lpHandleL.rotation.x = Math.PI / 2;
-    this.lpHandleR = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.24, 10), plateMat);
-    this.lpHandleR.rotation.x = Math.PI / 2;
-    // Animated sled group with diamond footplate + side weight horns & 20kg plates
+    this.lpRailL.rotation.x = 45 * DEG2RAD;
+    this.lpRailR.rotation.x = 45 * DEG2RAD;
+    this.lpRailBotL = new THREE.Mesh(armSegGeo, frameMat);
+    this.lpRailBotR = new THREE.Mesh(armSegGeo, frameMat);
+    const lpStopGeo = new THREE.CylinderGeometry(0.038, 0.038, 0.04, 12);
+    this.lpStopL = new THREE.Mesh(lpStopGeo, plateMat);
+    this.lpStopR = new THREE.Mesh(lpStopGeo, plateMat);
+    this.lpStopL.rotation.x = 45 * DEG2RAD;
+    this.lpStopR.rotation.x = 45 * DEG2RAD;
+    this.lpFrontPostL = new THREE.Mesh(armSegGeo, frameMat);
+    this.lpFrontPostR = new THREE.Mesh(armSegGeo, frameMat);
+    this.lpFrontBraceL = new THREE.Mesh(armSegGeo, frameMat);
+    this.lpFrontBraceR = new THREE.Mesh(armSegGeo, frameMat);
+    this.lpRailTopCap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.075, 0.09), frameMat);
+    // Sliding Linear Sled Carriage (rotation.x = +45°: local +Y slides up-forward along rails, local -Z rises to footplate!)
     this.lpSled = new THREE.Group();
-    const lpPlateFace = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.52, 0.055), frameMat);
-    lpPlateFace.castShadow = true;
-    const lpPlateRim = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.54, 0.02), accentMat);
-    lpPlateRim.position.z = -0.025;
-    this.lpSled.add(lpPlateFace, lpPlateRim);
+    this.lpSled.rotation.x = 45 * DEG2RAD;
     for (const s of [-1, 1]) {
+      // Twin linear bearing sleeve blocks wrapping directly around the 45° rails
+      for (const yOff of [-0.18, 0.18]) {
+        const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.12, 0.095), frameMat);
+        sleeve.position.set(s * 0.26, yOff, 0);
+        sleeve.castShadow = true;
+        this.lpSled.add(sleeve);
+      }
+      // Carriage side beam & cross ties
+      const cSide = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.56, 0.06), frameMat);
+      cSide.position.set(s * 0.26, 0, -0.045);
+      this.lpSled.add(cSide);
+      // Angled triangular riser struts linking carriage chassis (z=0) cleanly up to elevated footplate (z=-0.46)
+      const riserA = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.48), frameMat);
+      riserA.position.set(s * 0.22, -0.13, -0.24);
+      riserA.rotation.x = -24 * DEG2RAD;
+      const riserB = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.48), frameMat);
+      riserB.position.set(s * 0.22, 0.13, -0.24);
+      riserB.rotation.x = 24 * DEG2RAD;
+      this.lpSled.add(riserA, riserB);
+      // Low side Olympic plate-loading horns & 20kg plates (mounted LOW below footplate so legs stay 100% visible!)
       const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.28, 12), chromeMat);
       horn.rotation.z = Math.PI / 2;
-      horn.position.set(s * 0.44, 0, 0.09);
-      const disc1 = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.045, 24), plateMat);
+      horn.position.set(s * 0.44, -0.02, -0.08);
+      const disc1 = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.042, 24), plateMat);
       disc1.rotation.z = Math.PI / 2;
-      disc1.position.set(s * 0.42, 0, 0.09);
+      disc1.position.set(s * 0.42, -0.02, -0.08);
       disc1.castShadow = true;
-      const disc2 = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.032, 20), accentMat);
+      const disc2 = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.032, 20), accentMat);
       disc2.rotation.z = Math.PI / 2;
-      disc2.position.set(s * 0.47, 0, 0.09);
+      disc2.position.set(s * 0.465, -0.02, -0.08);
       this.lpSled.add(horn, disc1, disc2);
     }
+    for (const yOff of [-0.20, 0.20]) {
+      const cCross = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.05, 0.055), frameMat);
+      cCross.position.set(0, yOff, -0.045);
+      this.lpSled.add(cCross);
+    }
+    // Large diamond-tread steel footplate (world tilt = +45° - 87° = -42°, front face normal = (-0.743 Z, -0.669 Y))
+    this.lpFootplateGroup = new THREE.Group();
+    this.lpFootplateGroup.position.set(0, 0, -0.48);
+    this.lpFootplateGroup.rotation.x = -87 * DEG2RAD;
+    const lpPlateFace = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.54, 0.045), frameMat);
+    lpPlateFace.castShadow = true;
+    const lpPlateRim = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.56, 0.018), accentMat);
+    lpPlateRim.position.z = 0.016;
+    this.lpFootplateGroup.add(lpPlateFace, lpPlateRim);
+    for (let i = -2; i <= 2; i++) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.016, 0.012), chromeMat);
+      rib.position.set(0, i * 0.105, -0.024);
+      this.lpFootplateGroup.add(rib);
+    }
+    this.lpSled.add(this.lpFootplateGroup);
     this.legPressMachine.add(
-      this.lpBase, this.lpSeat, this.lpBack, this.lpBackPost,
-      this.lpRailL, this.lpRailR, this.lpRailTopCap,
-      this.lpRailPostL, this.lpRailPostR, this.lpHandleL, this.lpHandleR,
-      this.lpSled
+      this.lpRunnerL, this.lpRunnerR,
+      this.lpBack, this.lpHeadrest, this.lpBackSpine, this.lpBackPost,
+      this.lpSeat, this.lpSeatPost,
+      this.lpHandlePostL, this.lpHandlePostR, this.lpHandleL, this.lpHandleR,
+      this.lpSafetyLeverL, this.lpSafetyLeverR,
+      this.lpRailL, this.lpRailR, this.lpRailBotL, this.lpRailBotR,
+      this.lpStopL, this.lpStopR,
+      this.lpFrontPostL, this.lpFrontPostR, this.lpFrontBraceL, this.lpFrontBraceR,
+      this.lpRailTopCap, this.lpSled
     );
     this.legPressMachine.visible = false;
     this.group.add(this.legPressMachine);
@@ -1434,42 +1517,109 @@ export class GymPropsRig {
     } else if (propType === 'leg_press_machine') {
       const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
       const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
-      const fL = poseSolver.getBoneWorldPos('foot_l', this._vTmp4);
-      const fR = poseSolver.getBoneWorldPos('foot_r', this._vTmp1);
-      const footMidY = (fL.y + fR.y) * 0.5;
-      const footMidZ = (fL.z + fR.z) * 0.5;
+      const hd = poseSolver.getBoneWorldPos('head', this._vTmp4);
+      const fL = poseSolver.getBoneWorldPos('foot_l', this._vTmp1);
 
-      // Grounded heavy 45° A-frame
-      this.lpBase.position.set(0, 0.025, pel.z + 0.44);
-      const seatY = Math.max(0.28, pel.y - 0.13);
-      this.lpSeat.position.set(0, seatY, pel.z + 0.04);
-      this.lpBack.position.set(0, sp3.y - 0.04, sp3.z - 0.15);
-      this.lpBack.rotation.set(-50 * DEG2RAD, 0, 0);
-      this.lpBackPost.position.set(0, Math.max(0.28, sp3.y * 0.52), sp3.z - 0.24);
+      // Floor chassis spanning cleanly beneath seat & front rail stanchion
+      const zMin = pel.z - 0.68;
+      const zMax = pel.z + 1.36;
+      const zMid = (zMin + zMax) * 0.5;
+      this.lpRunnerL.position.set(0.38, 0.03, zMid);
+      this.lpRunnerR.position.set(-0.38, 0.03, zMid);
+      const cbZs = [zMin + 0.06, pel.z + 0.04, pel.z + 0.30, zMax - 0.04];
+      for (let i = 0; i < 4; i++) {
+        this.lpCrossBeams[i].position.set(0, 0.0275, cbZs[i]);
+      }
+
+      // 35° reclined backrest (rotation.x = -55°), headrest & seamless tilted seat (rotation.x = -18° front UP)
+      const backNormY = -0.5736; // perpendicular down-back to -55° torso
+      const backNormZ = -0.8192;
+      const backY = sp3.y + 0.115 * backNormY;
+      const backZ = sp3.z + 0.115 * backNormZ;
+      this.lpBack.position.set(0, backY, backZ);
+      this.lpBack.rotation.set(-55 * DEG2RAD, 0, 0);
+      this.lpBackSpine.position.set(0, backY + 0.06 * backNormY, backZ + 0.06 * backNormZ);
+      this.lpBackSpine.rotation.set(-55 * DEG2RAD, 0, 0);
+      // Seamless headrest extending right from upper edge of backrest along torso axis (-0.819 Z, +0.574 Y)
+      this.lpHeadrest.position.set(0, backY + 0.43 * 0.5736, backZ - 0.43 * 0.8192);
+      this.lpHeadrest.rotation.set(-55 * DEG2RAD, 0, 0);
+
+      // Seat pad cradling pelvis cleanly with ZERO gap & ZERO glute clipping
+      const seatY = pel.y - 0.135;
+      const seatZ = pel.z + 0.08;
+      this.lpSeat.position.set(0, seatY, seatZ);
+      this.lpSeat.rotation.set(-18 * DEG2RAD, 0, 0);
+
+      // Grounded structural struts for backrest & seat
+      this._vTmp1.set(0, 0.03, zMin + 0.14);
+      this._knuckleA.set(0, backY + 0.07 * backNormY, backZ + 0.07 * backNormZ);
+      this._alignSegment(this.lpBackPost, this._vTmp1, this._knuckleA);
+      this._vTmp1.set(0, 0.03, pel.z + 0.04);
+      this._knuckleA.set(0, seatY - 0.02, seatZ - 0.02);
+      this._alignSegment(this.lpSeatPost, this._vTmp1, this._knuckleA);
+
+      // Side grip handles mounted on rigid steel posts + yellow safety catch levers
       this.lpHandleL.position.copy(this._pL);
       this.lpHandleR.position.copy(this._pR);
+      this._vTmp1.set(0.38, 0.03, this._pL.z);
+      this._alignSegment(this.lpHandlePostL, this._vTmp1, this._pL);
+      this._vTmp1.set(-0.38, 0.03, this._pR.z);
+      this._alignSegment(this.lpHandlePostR, this._vTmp1, this._pR);
+      this.lpSafetyLeverL.position.set(this._pL.x, this._pL.y + 0.025, this._pL.z + 0.09);
+      this.lpSafetyLeverR.position.set(this._pR.x, this._pR.y + 0.025, this._pR.z + 0.09);
+      this.lpSafetyLeverL.rotation.set(-18 * DEG2RAD, 0, 0);
+      this.lpSafetyLeverR.rotation.set(-18 * DEG2RAD, 0, 0);
 
-      // Sliding 45° diamond footplate sled flush against live soles!
-      const sledY = footMidY + 0.055;
-      const sledZ = footMidZ + 0.075;
-      this.lpSled.position.set(0, sledY, sledZ);
-      this.lpSled.rotation.set(-45 * DEG2RAD, 0, 0);
+      // Twin LOW 45° chrome guide rails strictly below shins/feet
+      const zBot = pel.z + 0.30;
+      const yBot = 0.22;
+      const railLen = 1.48;
+      const u = 0.70710678;
+      const zCenter = zBot + railLen * 0.5 * u;
+      const yCenter = yBot + railLen * 0.5 * u;
+      const zTop = zBot + railLen * u;
+      const yTop = yBot + railLen * u;
+      this.lpRailL.position.set(0.26, yCenter, zCenter);
+      this.lpRailR.position.set(-0.26, yCenter, zCenter);
+      this.lpStopL.position.set(0.26, yBot + 0.04 * u, zBot + 0.04 * u);
+      this.lpStopR.position.set(-0.26, yBot + 0.04 * u, zBot + 0.04 * u);
+      this.lpRailTopCap.position.set(0, yTop, zTop);
 
-      // Twin parallel 45° chrome guide rails passing cleanly through sled sides
-      const railCenterY = 0.88;
-      const railCenterZ = pel.z + 0.86;
-      this.lpRailL.position.set(0.34, railCenterY, railCenterZ);
-      this.lpRailR.position.set(-0.34, railCenterY, railCenterZ);
-      this.lpRailL.rotation.set(45 * DEG2RAD, 0, 0);
-      this.lpRailR.rotation.set(45 * DEG2RAD, 0, 0);
+      // Rail floor brackets & front tall stanchions + diagonal front braces
+      for (const s of [1, -1]) {
+        const xR = s * 0.26;
+        this._vTmp1.set(s * 0.38, 0.03, zBot);
+        this._knuckleA.set(xR, yBot, zBot);
+        this._alignSegment(s > 0 ? this.lpRailBotL : this.lpRailBotR, this._vTmp1, this._knuckleA);
+        this._vTmp1.set(s * 0.38, 0.03, zTop);
+        this._knuckleA.set(xR, yTop, zTop);
+        this._alignSegment(s > 0 ? this.lpFrontPostL : this.lpFrontPostR, this._vTmp1, this._knuckleA);
+        this._vTmp1.set(s * 0.38, 0.03, zTop - 0.34);
+        this._knuckleA.set(xR, yTop - 0.42, zTop);
+        this._alignSegment(s > 0 ? this.lpFrontBraceL : this.lpFrontBraceR, this._vTmp1, this._knuckleA);
+      }
 
-      const topY = railCenterY + 0.775 * 0.707;
-      const topZ = railCenterZ + 0.775 * 0.707;
-      this.lpRailTopCap.position.set(0, topY, topZ);
-      this.lpRailPostL.scale.set(1, topY / 1.18, 1);
-      this.lpRailPostR.scale.set(1, topY / 1.18, 1);
-      this.lpRailPostL.position.set(0.34, topY * 0.5, topZ);
-      this.lpRailPostR.position.set(-0.34, topY * 0.5, topZ);
+      // Exact 1-DOF rail-locked carriage positioning so diamond footplate sits flush against live soles!
+      const fR = poseSolver.getBoneWorldPos('foot_r', this._knuckleA);
+      const tL = poseSolver.getBoneWorldPos('toes_l', this._knuckleB);
+      const tR = poseSolver.getBoneWorldPos('toes_r', this._gripAxis);
+      const nz = 0.743145; // cos(42°)
+      const ny = 0.669131; // sin(42°)
+      // Live mid-sole surface approximation (ankles offset 0.045m toward heel normal + toes offset 0.013m)
+      const ankMidY = (fL.y + fR.y) * 0.5;
+      const ankMidZ = (fL.z + fR.z) * 0.5;
+      const toeMidY = (tL.y + tR.y) * 0.5;
+      const toeMidZ = (tL.z + tR.z) * 0.5;
+      const soleMidY = (ankMidY + toeMidY) * 0.5 + ny * 0.038;
+      const soleMidZ = (ankMidZ + toeMidZ) * 0.5 + nz * 0.038;
+
+      const zOff = 0.48;
+      // Solve plate face plane (plateCenter - soleMid) . (nz, ny) = 0.0225 (half footplate thickness)
+      const targetY = soleMidY + ny * 0.0225;
+      const targetZ = soleMidZ + nz * 0.0225;
+      const sRailRaw = ((targetZ - zBot + zOff * u) * nz + (targetY - yBot - zOff * u) * ny) / (u * (nz + ny));
+      const sRail = clamp(sRailRaw, 0.24, railLen - 0.24);
+      this.lpSled.position.set(0, yBot + sRail * u, zBot + sRail * u);
       this.legPressMachine.visible = true;
     } else if (propType === 'preacher_curl_machine') {
       const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);

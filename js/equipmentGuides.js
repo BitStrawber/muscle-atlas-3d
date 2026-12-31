@@ -271,31 +271,43 @@ export const EQUIPMENT_GUIDES = {
       '双脚略宽于肩踩在踏板中部（脚偏下偏窄重股四头；偏上偏宽重臀与腘绳肌），膝对脚尖。',
       '核心铁律：下放至“尾骨即将卷离靠背”前立刻止步推起！顶端微屈留力，严禁硬锁膝关节。',
     ],
-    svg: `<svg class="eq-blueprint-svg" viewBox="0 0 320 148" role="img" aria-label="45度倒蹬机导轨与脚位示意图">
+    svg: `<svg class="eq-blueprint-svg" viewBox="0 0 320 148" role="img" aria-label="45度倒蹬机双轨滑车结构与脚位示意图">
       ${SVG_BG}
-      <!-- Heavy A-frame -->
-      <line x1="56" y1="132" x2="262" y2="132" stroke="var(--eq-frame)" stroke-width="3.2"/>
-      <!-- 45 deg chrome rail -->
-      <line x1="126" y1="118" x2="246" y2="22" stroke="var(--eq-chrome)" stroke-width="4.5" stroke-linecap="round"/>
-      <line x1="132" y1="124" x2="252" y2="28" stroke="var(--eq-frame)" stroke-width="2"/>
-      <!-- Reclined seat & backrest -->
-      <rect x="78" y="96" width="38" height="9" rx="3" fill="var(--eq-pad)" stroke="var(--eq-pivot)" stroke-width="1.3"/>
-      <rect x="64" y="48" width="12" height="52" rx="3" transform="rotate(-40 70 74)" fill="var(--eq-pad)" stroke="var(--eq-chrome)" stroke-width="1"/>
-      <!-- Sliding foot sled -->
-      <g transform="translate(204,58) rotate(-40)">
-        <rect x="-8" y="-34" width="14" height="68" rx="2.5" fill="var(--eq-frame)" stroke="var(--eq-accent)" stroke-width="1.5"/>
-        <circle cx="-12" cy="0" r="10" fill="var(--eq-stack)" stroke="var(--eq-accent)" stroke-width="1.3"/>
+      <!-- Welded floor runners & front stanchion -->
+      <line x1="34" y1="130" x2="262" y2="130" stroke="var(--eq-frame)" stroke-width="4" stroke-linecap="round"/>
+      <line x1="252" y1="130" x2="252" y2="28" stroke="var(--eq-frame)" stroke-width="4.2"/>
+      <line x1="216" y1="130" x2="252" y2="76" stroke="var(--eq-frame)" stroke-width="2.4"/>
+      <line x1="56" y1="130" x2="56" y2="88" stroke="var(--eq-frame)" stroke-width="3.4"/>
+      <line x1="106" y1="130" x2="106" y2="106" stroke="var(--eq-frame)" stroke-width="3"/>
+      <!-- Low twin 45 deg chrome guide rails -->
+      <line x1="134" y1="120" x2="252" y2="30" stroke="var(--eq-chrome)" stroke-width="4.4" stroke-linecap="round"/>
+      <line x1="134" y1="120" x2="134" y2="130" stroke="var(--eq-frame)" stroke-width="4"/>
+      <!-- 35 deg reclined backrest + tilted seat + safety lever -->
+      <rect x="44" y="48" width="12" height="58" rx="3" transform="rotate(-52 50 77)" fill="var(--eq-pad)" stroke="var(--eq-chrome)" stroke-width="1.1"/>
+      <rect x="82" y="96" width="38" height="9" rx="3" transform="rotate(-18 101 100)" fill="var(--eq-pad)" stroke="var(--eq-pivot)" stroke-width="1.2"/>
+      <line x1="94" y1="90" x2="118" y2="82" stroke="var(--eq-pivot)" stroke-width="3.2" stroke-linecap="round"/>
+      <!-- Sliding carriage on low rail + low weight plate + elevated riser & diamond footplate -->
+      <g transform="translate(194,74) rotate(-37)">
+        <rect x="-24" y="-5" width="48" height="10" rx="2" fill="var(--eq-frame)" stroke="var(--eq-chrome)" stroke-width="1"/>
+        <!-- Riser struts up to elevated footplate -->
+        <line x1="-14" y1="-5" x2="-4" y2="-42" stroke="var(--eq-frame)" stroke-width="3"/>
+        <line x1="14" y1="-5" x2="4" y2="-42" stroke="var(--eq-frame)" stroke-width="3"/>
+        <!-- Elevated large diamond footplate facing soles -->
+        <rect x="-6" y="-66" width="10" height="48" rx="2" transform="rotate(-5)" fill="var(--eq-frame)" stroke="var(--eq-accent)" stroke-width="1.5"/>
+        <!-- Low Olympic weight plate mounted below footplate -->
+        <circle cx="0" cy="-6" r="14" fill="var(--eq-stack)" stroke="var(--eq-accent)" stroke-width="1.4"/>
+        <circle cx="0" cy="-6" r="3" fill="var(--eq-chrome)"/>
       </g>
-      <!-- Travel arrow -->
-      <path d="M 164 68 L 194 44" fill="none" stroke="var(--eq-accent)" stroke-width="2" stroke-dasharray="4 3"/>
-      <path d="M 186 43 L 195 43 L 192 51" fill="none" stroke="var(--eq-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-      <!-- Safety cue marker -->
-      <circle cx="88" cy="96" r="4" fill="var(--eq-pivot)"/>
-      <text x="16" y="28" font-size="9.5" font-weight="700" fill="var(--eq-muted)">45° 双轨滑车系统</text>
-      <text x="116" y="34" font-size="9" fill="var(--eq-accent)" font-weight="600">微屈不锁膝</text>
-      <text x="16" y="122" font-size="9" fill="var(--eq-pivot)" font-weight="700">尾骨贴紧勿卷离</text>
-      <text x="234" y="114" font-size="8.6" fill="var(--eq-muted)">高脚位偏臀</text>
-      <text x="234" y="125" font-size="8.6" fill="var(--eq-muted)">低脚位偏股四</text>
+      <!-- 45 deg travel vector -->
+      <path d="M 148 64 L 180 40" fill="none" stroke="var(--eq-accent)" stroke-width="2" stroke-dasharray="4 3"/>
+      <path d="M 172 39 L 181 39 L 178 47" fill="none" stroke="var(--eq-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Labels -->
+      <text x="14" y="18" font-size="9.2" font-weight="700" fill="var(--eq-muted)">底层 45° 双轨滑车 + 抬高大踏板</text>
+      <text x="148" y="28" font-size="8.8" fill="var(--eq-accent)" font-weight="600">微屈不锁膝</text>
+      <text x="16" y="120" font-size="8.6" fill="var(--eq-pivot)" font-weight="700">尾骨贴紧勿卷离</text>
+      <text x="176" y="118" font-size="8.2" fill="var(--eq-muted)">低置挂片不挡腿</text>
+      <text x="260" y="92" font-size="8.2" fill="var(--eq-muted)">前立柱</text>
+      <text x="260" y="105" font-size="8.2" fill="var(--eq-muted)">斜撑架</text>
     </svg>`,
   },
 
