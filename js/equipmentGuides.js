@@ -541,7 +541,7 @@ export const EQUIPMENT_GUIDES = {
   },
 };
 
-// Explicit 1-to-1 mapping covering all 43 exercises
+// Explicit 1-to-1 mapping covering all 46 exercises
 export const EXERCISE_EQUIPMENT_MAP = {
   // 8 Commercial Gym Machines
   pec_deck_fly: 'pec_deck',
@@ -593,6 +593,9 @@ export const EXERCISE_EQUIPMENT_MAP = {
   pike_push_up: 'bodyweight_mat',
   squat: 'bodyweight_mat',
   crunch: 'bodyweight_mat',
+  reverse_crunch: 'bodyweight_mat',
+  dead_bug: 'bodyweight_mat',
+  bird_dog: 'bodyweight_mat',
   side_bend: 'bodyweight_mat',
   jumping_jack: 'bodyweight_mat',
 };

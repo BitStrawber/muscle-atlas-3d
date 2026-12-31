@@ -52,6 +52,7 @@ const state = {
 
   selectedGroupId: 'pectoralis_major',
   selectedHeadBase: null,
+  selectedHeadId: null,
   customStructureBase: null,
   hoveredStructure: null,
 
@@ -1243,9 +1244,12 @@ function activateExercise(exerciseId) {
       mixer.update(0);
     }
   } else {
+    const anchorT = ex.propAnchorT ?? 0;
+    poseSolver.applyBlendedPose(ex.poseA, ex.poseB, anchorT, ex.ikSpec);
+    if (gymProps) gymProps.lockStationaryProps(ex.prop, poseSolver, ex.id);
     const blend = 0.5 - 0.5 * Math.cos(state.repPhase * Math.PI * 2);
     poseSolver.applyBlendedPose(ex.poseA, ex.poseB, blend, ex.ikSpec);
-    if (gymProps) gymProps.update(ex.prop, poseSolver);
+    if (gymProps) gymProps.update(ex.prop, poseSolver, ex.id);
   }
 
   const pInfo = getPhaseFromProfile(exerciseStrainProfile, state.repPhase);
@@ -1258,11 +1262,12 @@ function activateExercise(exerciseId) {
   focusCurrentSelection(false);
 }
 
-function selectMuscleGroup(groupId, headBase = null, focusCam = true) {
+function selectMuscleGroup(groupId, headBase = null, focusCam = true, headId = null) {
   const grp = FITNESS_MUSCLE_MAP[groupId];
   if (!grp) return;
   state.selectedGroupId = groupId;
   state.selectedHeadBase = headBase;
+  state.selectedHeadId = headId || headBase || null;
   state.customStructureBase = null;
   // Auto-peel superficial covering muscles whenever user selects a deep/small muscle or head!
   syncAutoPeelForSelection(grp, headBase);
@@ -1932,17 +1937,38 @@ function renderInspector() {
     const m = FITNESS_MUSCLE_MAP[state.selectedGroupId];
     if (!m) return;
 
-    const activeHead = state.selectedHeadBase ? m.heads.find((h) => h.base === state.selectedHeadBase) : null;
+    const activeHead = state.selectedHeadId ? m.heads.find((h) => (h.id || h.base) === state.selectedHeadId) : null;
     const effectivePeeled = getEffectivePeeledBases();
     dom.activeContextText.textContent = `${m.name} · ${activeHead ? activeHead.name : effectivePeeled.size > 0 ? `已隐藏 ${effectivePeeled.size} 块` : '表面力线观测'}`;
 
     const headPills =
       m.heads.length > 1
         ? `<div class="head-pills">
-            <button class="head-pill ${!state.selectedHeadBase ? 'active' : ''}" data-head-base="">全部束 (${m.heads.length})</button>
-            ${m.heads.map((h) => `<button class="head-pill ${state.selectedHeadBase === h.base ? 'active' : ''}" data-head-base="${h.base}">${h.name}</button>`).join('')}
+            <button class="head-pill ${!state.selectedHeadId ? 'active' : ''}" data-head-base="" data-head-id="">全部束 (${m.heads.length})</button>
+            ${m.heads.map((h) => {
+              const hid = h.id || h.base;
+              return `<button class="head-pill ${state.selectedHeadId === hid ? 'active' : ''}" data-head-base="${h.base}" data-head-id="${hid}">${h.name}</button>`;
+            }).join('')}
           </div>`
         : '';
+
+    const coreLayers = [
+      { id: 'rectus_abdominis', label: '1 · 表层腹直肌' },
+      { id: 'obliques', label: '2 · 腹内外斜肌' },
+      { id: 'transversus_abdominis', label: '3 · 深层腹横肌' },
+      { id: 'quadratus_lumborum_multifidus', label: '4 · 后壁腰方/多裂肌' },
+    ];
+    const coreLayerCard = m.coreLayer
+      ? `<div class="insp-section">
+          <div class="insp-sec-title">
+            <span>腹壁四层解剖层次（浅→深）</span>
+            <span style="color:var(--text-muted);font-weight:500">${m.coreLayerLabel || ''}</span>
+          </div>
+          <div class="head-pills">
+            ${coreLayers.map((cl) => `<button type="button" class="head-pill ${m.id === cl.id ? 'active' : ''}" data-jump-muscle="${cl.id}">${cl.label}</button>`).join('')}
+          </div>
+        </div>`
+      : '';
 
     // Per-covering-muscle interactive hide chips for deep/small muscles & deep heads!
     let peelControl = '';
@@ -1989,7 +2015,10 @@ function renderInspector() {
         </div>`
       : '';
 
-    const recCards = (m.recommendedExercises || [])
+    const recIds = activeHead?.recommendedExercises?.length
+      ? activeHead.recommendedExercises
+      : (m.recommendedExercises || []);
+    const recCards = recIds
       .map((exId) => RIGGED_EXERCISE_MAP[exId])
       .filter(Boolean)
       .map(
@@ -2004,6 +2033,10 @@ function renderInspector() {
       )
       .join('');
 
+    const activeCueText = activeHead?.cue
+      ? `<strong>${activeHead.name}：</strong>${activeHead.cue}`
+      : `<strong>健身力线法则：</strong>${m.biomechCue}`;
+
     dom.inspectorContent.innerHTML = `
       <div class="insp-hero">
         <div class="insp-title-row">
@@ -2015,6 +2048,7 @@ function renderInspector() {
         ${peelControl}
       </div>
 
+      ${coreLayerCard}
       ${demoCard}
 
       <div class="insp-section">
@@ -2038,7 +2072,7 @@ function renderInspector() {
         <div class="insp-sec-title"><span>肌纤维走向与力线法则</span></div>
         <p class="body-copy">${m.fiberDirection}</p>
         <div class="action-tags">${m.actions.map((a) => `<span class="action-tag">${a}</span>`).join('')}</div>
-        <div class="cue-box">💡 <strong>健身力线法则：</strong>${m.biomechCue}</div>
+        <div class="cue-box">💡 ${activeCueText}</div>
       </div>
 
       <div class="insp-section">
@@ -2290,6 +2324,7 @@ function getActiveForceCells() {
         role: 'primary',
         solo: true,
         showPins: st?.side === prefSide,
+        segment: info.ex.primaryBase === st?.base ? (info.ex.primarySegment || null) : null,
         label: getMuscleZhName(heroBase, st?.names.en),
       });
     }
@@ -2301,16 +2336,19 @@ function getActiveForceCells() {
       .slice(0, limit);
     for (const sec of extras) {
       const sCells = paletteEngine.cellsByBase.get(sec.base) || [];
+      const secSeg = info.ex.id === 'dead_bug' && sec.base === 'rectus_abdominis' ? 'lower' : null;
       for (const sc of sCells) {
         const st = paletteEngine.structuresByCell.get(sc);
         if (unilateral && st?.side !== unilateral) continue;
-        out.push({ cell: sc, role: 'secondary', showPins: false });
+        out.push({ cell: sc, role: 'secondary', segment: secSeg, showPins: false });
       }
     }
     return out;
   }
 
   // Anatomy mode: crisp surface-hugging multi-strand profiles (richer when viewing 1 head solo!)
+  const grp = !state.customStructureBase ? FITNESS_MUSCLE_MAP[state.selectedGroupId] : null;
+  const activeHead = grp && state.selectedHeadId ? grp.heads.find((h) => (h.id || h.base) === state.selectedHeadId) : null;
   const isSoloHead = info.selectedBases.size <= 1;
   let pinnedOnce = false;
   for (const base of info.selectedBases) {
@@ -2326,7 +2364,8 @@ function getActiveForceCells() {
         role: 'primary',
         solo: isSoloHead,
         showPins,
-        label: getMuscleZhName(base, st?.names.en),
+        segment: activeHead && activeHead.base === base ? (activeHead.segment || null) : null,
+        label: activeHead && activeHead.base === base ? activeHead.name : getMuscleZhName(base, st?.names.en),
       });
     }
   }
@@ -2669,9 +2708,15 @@ function bindEvents() {
 
   // Inspector delegations (heads, per-layer peel chips, superficial hide, demo lab, form/planner actions)
   dom.inspectorContent.addEventListener('click', (e) => {
+    const jumpBtn = e.target.closest('[data-jump-muscle]');
+    if (jumpBtn) {
+      selectMuscleGroup(jumpBtn.dataset.jumpMuscle, null, true);
+      return;
+    }
     const headBtn = e.target.closest('.head-pill');
     if (headBtn) {
       state.selectedHeadBase = headBtn.dataset.headBase || null;
+      state.selectedHeadId = headBtn.dataset.headId || state.selectedHeadBase || null;
       syncAutoPeelForSelection(FITNESS_MUSCLE_MAP[state.selectedGroupId], state.selectedHeadBase);
       refreshPalette(0);
       markShadowDirty();
@@ -3285,7 +3330,7 @@ function bindEvents() {
     } else if (ex.source === 'procedural' && poseSolver) {
       const blend = 0.5 - 0.5 * Math.cos(state.repPhase * Math.PI * 2);
       poseSolver.applyBlendedPose(ex.poseA, ex.poseB, blend, ex.ikSpec);
-      if (gymProps) gymProps.update(ex.prop, poseSolver);
+      if (gymProps) gymProps.update(ex.prop, poseSolver, ex.id);
     }
     poseDirty = true;
     markShadowDirty();
@@ -3451,7 +3496,7 @@ function animate() {
         state.repPhase = (state.repPhase + (dt * state.speed) / 3.4) % 1.0;
         const blend = 0.5 - 0.5 * Math.cos(state.repPhase * Math.PI * 2);
         poseSolver.applyBlendedPose(ex.poseA, ex.poseB, blend, ex.ikSpec);
-        if (gymProps) gymProps.update(ex.prop, poseSolver);
+        if (gymProps) gymProps.update(ex.prop, poseSolver, ex.id);
       }
       dom.phaseSlider.value = Math.round(state.repPhase * 1000);
       poseDirty = true;

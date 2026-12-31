@@ -890,7 +890,7 @@ export class ForceLineEngine {
     let sig = `${xrayMode ? 1 : 0}|${phaseMode}|`;
     for (let i = 0; i < activeCells.length; i++) {
       const ac = activeCells[i];
-      sig += `${ac.cell}:${ac.role}:${ac.showPins ? 1 : 0}:${ac.solo === false ? 0 : 1},`;
+      sig += `${ac.cell}:${ac.role}:${ac.showPins ? 1 : 0}:${ac.solo === false ? 0 : 1}:${ac.segment || ''},`;
     }
     const needRebuild = poseDirty || sig !== this._lastSig;
 
@@ -917,6 +917,14 @@ export class ForceLineEngine {
       const flowDir = phaseMode === 'eccentric' ? 1.0 : -1.0;
       let slotIdx = 0;
 
+      const sliceSegment = (samples, seg) => {
+        if (!seg || samples.length < 4) return samples;
+        const mid = Math.floor((samples.length - 1) / 2);
+        if (seg === 'upper') return samples.slice(mid);
+        if (seg === 'lower') return samples.slice(0, mid + 1).reverse();
+        return samples;
+      };
+
       for (let a = 0; a < activeCells.length; a++) {
         const item = activeCells[a];
         const tpl = this.getTemplate(item.cell);
@@ -925,6 +933,7 @@ export class ForceLineEngine {
         const isPrimary = item.role === 'primary';
         const isEcc = phaseMode === 'eccentric' && isPrimary;
         const isSolo = item.solo !== false;
+        const seg = item.segment || null;
 
         const streamMat = isEcc
           ? this.matStreamEccentric
@@ -955,7 +964,7 @@ export class ForceLineEngine {
 
         // Anchor pins & strain telemetry on the true centerline once per pinned muscle!
         if (item.showPins) {
-          const cSamples = tpl.centerStrand;
+          const cSamples = sliceSegment(tpl.centerStrand, seg);
           const cn = cSamples.length;
           let liveLen = 0;
           let prevBase = null;
@@ -970,31 +979,47 @@ export class ForceLineEngine {
             else if (i === cn - 1) insertPt = this._evalLiveSample(cSamples[i], new THREE.Vector3(), true);
             else if (i === Math.floor(cn / 2)) midPt = this._evalLiveSample(cSamples[i], new THREE.Vector3(), true);
           }
-          if (isPrimary) this.livePrimaryStrain = (liveLen - tpl.restLength) / tpl.restLength;
+          if (isPrimary) {
+            const fullRef = seg ? Math.max(tpl.restLength * 0.5, 0.02) : tpl.restLength;
+            this.livePrimaryStrain = (liveLen - fullRef) / fullRef;
+          }
           if (originPt && insertPt && midPt) {
             this.originMarker.position.copy(originPt);
             this.originMarker.visible = true;
             this.insertMarker.position.copy(insertPt);
             this.insertMarker.visible = true;
 
+            const originText =
+              seg === 'upper'
+                ? '起点 · 脐上固定端'
+                : seg === 'lower'
+                ? '起点 · 胸廓/脐部稳定端'
+                : `起点 · ${item.label || tpl.struct.names.en}`;
+            const insertText =
+              seg === 'upper'
+                ? '止点 · 肋骨/剑突（上腹卷曲）'
+                : seg === 'lower'
+                ? '止点 · 耻骨（下腹上卷）'
+                : '止点 Insertion';
+
             this.livePins.push({
               worldPos: originPt,
               midWorldPos: midPt,
               cls: 'origin',
-              text: `起点 · ${item.label || tpl.struct.names.en}`,
+              text: originText,
             });
             this.livePins.push({
               worldPos: insertPt,
               midWorldPos: midPt,
               cls: 'insertion',
-              text: '止点 Insertion',
+              text: insertText,
             });
           }
         }
 
         for (let sIdx = 0; sIdx < maxS; sIdx++) {
           if (slotIdx >= MAX_STRAND_SLOTS) break;
-          const samples = strandList[sIdx];
+          const samples = sliceSegment(strandList[sIdx], seg);
           const n = samples.length;
           const livePts = new Array(n);
           const liveOutDir = new Array(n);

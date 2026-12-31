@@ -634,7 +634,14 @@ export class GymPropsRig {
     this.rowBase = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 1.10), frameMat);
     this.rowFootplate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.04), frameMat);
     this.rowFootplate.rotation.x = -0.22;
-    this.rowBench.add(this.rowPad, this.rowLegF, this.rowLegB, this.rowBase, this.rowFootplate);
+    this.rowPulleyPost = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.96, 0.065), frameMat);
+    this.rowPulleyPost.castShadow = true;
+    this.rowPulleyWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.032, 18), accentMat);
+    this.rowPulleyWheel.rotation.z = Math.PI / 2;
+    this.rowBench.add(
+      this.rowPad, this.rowLegF, this.rowLegB, this.rowBase,
+      this.rowFootplate, this.rowPulleyPost, this.rowPulleyWheel
+    );
     this.rowBench.visible = false;
     this.group.add(this.rowBench);
 
@@ -921,6 +928,14 @@ export class GymPropsRig {
     this._knuckleA = new THREE.Vector3();
     this._knuckleB = new THREE.Vector3();
     this._gripAxis = new THREE.Vector3();
+    this._vTmp5 = new THREE.Vector3();
+    this._lockedKey = null;
+    this._lockedProp = null;
+    this._pulleyA = new THREE.Vector3();
+    this._pulleyB = new THREE.Vector3();
+    this._lpRailBotY = 0.36;
+    this._lpRailBotZ = 0.36;
+    this._lpRailLen = 1.06;
   }
 
   hideAll() {
@@ -928,7 +943,6 @@ export class GymPropsRig {
     this.dbL.visible = false;
     this.dbR.visible = false;
     this.flatBench.visible = false;
-    this.flatBench.rotation.set(0, 0, 0);
     this.inclineBench.visible = false;
     this.cableSeat.visible = false;
     this.cableBar.visible = false;
@@ -1042,8 +1056,9 @@ export class GymPropsRig {
     mesh.scale.set(1, 1, len);
   }
 
-  update(propType, poseSolver) {
-    this.hideAll();
+  lockStationaryProps(propType, poseSolver, cacheKey = propType) {
+    this._lockedKey = cacheKey;
+    this._lockedProp = propType;
     if (!propType || !poseSolver) return;
 
     const pBoneL = poseSolver.bones.has('middle_01_l') ? 'middle_01_l' : 'hand_l';
@@ -1052,10 +1067,11 @@ export class GymPropsRig {
     poseSolver.getBoneWorldPos(pBoneR, this._pR);
     this._mid.copy(this._pL).add(this._pR).multiplyScalar(0.5);
 
+    this.flatBench.rotation.set(0, 0, 0);
+
     if (propType === 'barbell_flat_bench') {
-      // Auto-align flat bench pad strictly beneath supine pelvis -> head, legs grounded flush to y = 0!
-      const pel = poseSolver.getBoneWorldPos('pelvis', new THREE.Vector3());
-      const hed = poseSolver.getBoneWorldPos('head', new THREE.Vector3());
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
+      const hed = poseSolver.getBoneWorldPos('head', this._vTmp3);
       const midZ = (pel.z + hed.z) * 0.5;
       const topY = Math.min(pel.y, hed.y) - 0.065;
       const padY = topY - 0.0325;
@@ -1067,20 +1083,17 @@ export class GymPropsRig {
         this.flatLegs[i].position.y = 0.035 + legH * 0.5;
         this.flatFeet[i].position.y = 0.0175;
       }
-      this.flatBench.visible = true;
-      this.barbell.visible = true;
-      this._alignBarBetweenPalms(this.barbell);
     } else if (propType === 'dumbbells_incline_bench' || propType === 'dumbbells_high_bench') {
-      // Auto-align 30° incline or 78° shoulder-press backrest strictly BEHIND live pelvis -> spine_05!
-      const pel = poseSolver.getBoneWorldPos('pelvis', new THREE.Vector3());
-      const sp5 = poseSolver.getBoneWorldPos('spine_05', new THREE.Vector3());
-      const dir = new THREE.Vector3().subVectors(sp5, pel).normalize();
-      const backNorm = new THREE.Vector3(0, -dir.z, dir.y).normalize();
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
+      const sp5 = poseSolver.getBoneWorldPos('spine_05', this._vTmp3);
+      const dir = this._vTmp4.subVectors(sp5, pel).normalize();
+      const backNorm = this._vTmp5.set(0, -dir.z, dir.y).normalize();
       if (backNorm.z > 0) backNorm.negate();
 
-      const backMid = pel.clone().addScaledVector(sp5, 1).multiplyScalar(0.5).addScaledVector(backNorm, 0.115);
+      const backMid = this._knuckleA.copy(pel).add(sp5).multiplyScalar(0.5).addScaledVector(backNorm, 0.115);
       this.incBack.position.copy(backMid);
-      this.incBack.lookAt(backMid.clone().add(dir));
+      this._knuckleB.copy(backMid).add(dir);
+      this.incBack.lookAt(this._knuckleB);
 
       this.incSeat.position.set(0, pel.y - 0.115, pel.z + 0.08);
       this.incSeat.rotation.set(10 * DEG2RAD, 0, 0);
@@ -1096,73 +1109,37 @@ export class GymPropsRig {
 
       this.incBaseBar.position.set(0, 0.02, (this.incSeat.position.z + backSupportZ) * 0.5);
       this.incBaseBar.scale.set(1, 1, Math.max(0.6, Math.abs(this.incSeat.position.z - backSupportZ) + 0.18) / 0.86);
-
-      this.inclineBench.visible = true;
-      this.dbL.visible = true;
-      this.dbR.visible = true;
-      this._orientDumbbellToHand(this.dbL, 'l', poseSolver);
-      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
-    } else if (propType === 'barbell_back_squat') {
-      // Bar rests across upper trapezius behind neck while hands grip wide
-      const sp5 = poseSolver.getBoneWorldPos('spine_05', new THREE.Vector3());
-      const hd = poseSolver.getBoneWorldPos('head', new THREE.Vector3());
-      const neckDir = new THREE.Vector3().subVectors(hd, sp5).normalize();
-      const backZ = sp5.z - 0.095 - neckDir.z * 0.04;
-      const trapY = (this._pL.y + this._pR.y) * 0.5;
-      this.barbell.position.set(0, Math.max(sp5.y + 0.08, trapY - 0.02), backZ);
-      this.barbell.quaternion.identity();
-      this.barbell.visible = true;
-    } else if (propType === 'dip_bars') {
-      this.dipBars.visible = true;
-    } else if (propType === 'single_dumbbell_overhead' || propType === 'single_dumbbell_goblet') {
-      this.singleDb.position.copy(this._mid);
-      this.singleDb.rotation.set(propType === 'single_dumbbell_goblet' ? 0.12 : 0.0, 0, 0);
-      this.singleDb.visible = true;
     } else if (propType === 'cable_fly_dual') {
-      const shL = poseSolver.getBoneWorldPos('upper_arm_l', new THREE.Vector3());
-      const shR = poseSolver.getBoneWorldPos('upper_arm_r', new THREE.Vector3());
+      const shL = poseSolver.getBoneWorldPos('upper_arm_l', this._vTmp2);
+      const shR = poseSolver.getBoneWorldPos('upper_arm_r', this._vTmp3);
       const shMidY = (shL.y + shR.y) * 0.5;
       const shMidZ = (shL.z + shR.z) * 0.5;
-      const pArrL = this.dualCableL.geometry.attributes.position.array;
-      pArrL[0] = this._pL.x; pArrL[1] = this._pL.y; pArrL[2] = this._pL.z;
-      pArrL[3] = 1.32; pArrL[4] = shMidY + 0.16; pArrL[5] = shMidZ - 0.18;
-      this.dualCableL.geometry.attributes.position.needsUpdate = true;
-
-      const pArrR = this.dualCableR.geometry.attributes.position.array;
-      pArrR[0] = this._pR.x; pArrR[1] = this._pR.y; pArrR[2] = this._pR.z;
-      pArrR[3] = -1.32; pArrR[4] = shMidY + 0.16; pArrR[5] = shMidZ - 0.18;
-      this.dualCableR.geometry.attributes.position.needsUpdate = true;
-
-      this.dualCableL.visible = true;
-      this.dualCableR.visible = true;
+      this._pulleyA.set(1.32, shMidY + 0.16, shMidZ - 0.18);
+      this._pulleyB.set(-1.32, shMidY + 0.16, shMidZ - 0.18);
     } else if (propType === 'cable_seated_row') {
-      const pel = poseSolver.getBoneWorldPos('pelvis', new THREE.Vector3());
-      const fL = poseSolver.getBoneWorldPos('foot_l', new THREE.Vector3());
-      // Seat pad cleanly BELOW hamstrings/glutes; footplate flush against soles!
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
+      const fL = poseSolver.getBoneWorldPos('foot_l', this._vTmp3);
       const seatY = Math.max(0.24, pel.y - 0.145);
-      const padZ = pel.z + 0.18;
+      const padZ = pel.z + 0.16;
       this.rowPad.position.set(0, seatY, padZ);
       const legH = Math.max(0.14, seatY - 0.0325 - 0.035);
       this.rowLegF.scale.set(1, legH / 0.34, 1);
       this.rowLegF.position.set(0, 0.035 + legH * 0.5, padZ + 0.28);
       this.rowLegB.scale.set(1, legH / 0.34, 1);
       this.rowLegB.position.set(0, 0.035 + legH * 0.5, padZ - 0.28);
-      this.rowFootplate.rotation.x = -0.34;
-      this.rowFootplate.position.set(0, Math.max(0.12, fL.y + 0.02), fL.z + 0.06);
-      this.rowBase.position.set(0, 0.02, (padZ - 0.28 + fL.z + 0.08) * 0.5);
-      this.rowBase.scale.set(1, 1, Math.max(0.8, (fL.z + 0.12 - (padZ - 0.32))) / 1.10);
-      this.rowBench.visible = true;
-
-      this.cableBar.visible = true;
-      this._alignCableBar(0.26);
-
-      this.cableLine.visible = true;
-      const arr = this.cableLine.geometry.attributes.position.array;
-      arr[0] = this._mid.x; arr[1] = this._mid.y; arr[2] = this._mid.z;
-      arr[3] = 0; arr[4] = this._mid.y; arr[5] = fL.z + 0.58;
-      this.cableLine.geometry.attributes.position.needsUpdate = true;
+      this.rowFootplate.rotation.x = -0.45;
+      this.rowFootplate.scale.set(1, 1.36, 1);
+      this.rowFootplate.position.set(0, Math.max(0.18, fL.y + 0.09), fL.z + 0.09);
+      const pulleyY = Math.max(0.56, this._mid.y);
+      const pulleyZ = fL.z + 0.44;
+      this.rowPulleyPost.position.set(0, 0.48, fL.z + 0.46);
+      this.rowPulleyWheel.position.set(0, pulleyY, pulleyZ);
+      const baseBackZ = padZ - 0.30;
+      const baseFrontZ = fL.z + 0.48;
+      this.rowBase.position.set(0, 0.02, (baseBackZ + baseFrontZ) * 0.5);
+      this.rowBase.scale.set(1, 1, Math.max(0.8, baseFrontZ - baseBackZ) / 1.10);
+      this._pulleyA.set(0, pulleyY, pulleyZ);
     } else if (propType === 'single_db_bench_row') {
-      // Crosswise bench strictly IN FRONT of the athlete's planted feet supporting left palm cleanly (zero leg clipping!)
       const topY = Math.max(0.32, this._pL.y - 0.025);
       const padY = topY - 0.0325;
       this.flatBench.rotation.set(0, Math.PI / 2, 0);
@@ -1174,11 +1151,7 @@ export class GymPropsRig {
         this.flatLegs[i].position.y = 0.035 + legH * 0.5;
         this.flatFeet[i].position.y = 0.0175;
       }
-      this.flatBench.visible = true;
-      this.dbR.visible = true;
-      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
     } else if (propType === 'incline_push_up_bench') {
-      // Stationary crosswise flat bench supporting hands for elevated incline push-up
       const topY = 0.44;
       const padY = topY - 0.0325;
       this.flatBench.rotation.set(0, Math.PI / 2, 0);
@@ -1190,14 +1163,12 @@ export class GymPropsRig {
         this.flatLegs[i].position.y = 0.035 + legH * 0.5;
         this.flatFeet[i].position.y = 0.0175;
       }
-      this.flatBench.visible = true;
     } else if (propType === 'dumbbells_rear_bench') {
-      // Stationary crosswise bench beneath athlete's elevated right foot
       const fR = poseSolver.getBoneWorldPos('foot_r', this._vTmp2);
-      const topY = 0.40;
+      const topY = 0.39;
       const padY = topY - 0.0325;
       this.flatBench.rotation.set(0, Math.PI / 2, 0);
-      this.flatBench.position.set(0, 0, fR.z - 0.04);
+      this.flatBench.position.set(0, 0, fR.z - 0.02);
       this.flatPad.position.set(0, padY, 0);
       const legH = Math.max(0.14, padY - 0.0325 - 0.035);
       for (let i = 0; i < this.flatLegs.length; i++) {
@@ -1205,16 +1176,9 @@ export class GymPropsRig {
         this.flatLegs[i].position.y = 0.035 + legH * 0.5;
         this.flatFeet[i].position.y = 0.0175;
       }
-      this.flatBench.visible = true;
-      this.dbL.visible = true;
-      this.dbR.visible = true;
-      this._orientDumbbellToHand(this.dbL, 'l', poseSolver);
-      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
     } else if (propType === 'barbell_hip_thrust') {
-      // Stationary crosswise bench supporting upper back/scapulae + barbell resting over hips
       const sp5 = poseSolver.getBoneWorldPos('spine_05', this._vTmp2);
-      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp3);
-      const topY = 0.42;
+      const topY = 0.40;
       const padY = topY - 0.0325;
       this.flatBench.rotation.set(0, Math.PI / 2, 0);
       this.flatBench.position.set(0, 0, sp5.z - 0.14);
@@ -1225,42 +1189,19 @@ export class GymPropsRig {
         this.flatLegs[i].position.y = 0.035 + legH * 0.5;
         this.flatFeet[i].position.y = 0.0175;
       }
-      this.flatBench.visible = true;
-      this.barbell.position.set(0, pel.y + 0.095, pel.z + 0.08);
-      this.barbell.quaternion.identity();
-      this.barbell.visible = true;
     } else if (propType === 'calf_block_dumbbells') {
-      const tL = poseSolver.getBoneWorldPos('toes_l', new THREE.Vector3());
-      const tR = poseSolver.getBoneWorldPos('toes_r', new THREE.Vector3());
+      const tL = poseSolver.getBoneWorldPos('toes_l', this._vTmp2);
+      const tR = poseSolver.getBoneWorldPos('toes_r', this._vTmp3);
       this.calfBlock.position.set(0, 0.04, (tL.z + tR.z) * 0.5 + 0.01);
-      this.calfBlock.visible = true;
-      this.dbL.visible = true;
-      this.dbR.visible = true;
-      this._orientDumbbellToHand(this.dbL, 'l', poseSolver);
-      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
     } else if (propType === 'cable_pallof_side') {
-      this.cableBar.visible = true;
-      this._alignCableBar(0.22);
-      const sArr = this.sideCableLine.geometry.attributes.position.array;
-      sArr[0] = this._mid.x; sArr[1] = this._mid.y; sArr[2] = this._mid.z;
-      sArr[3] = 1.28; sArr[4] = this._mid.y; sArr[5] = this._mid.z;
-      this.sideCableLine.geometry.attributes.position.needsUpdate = true;
-      this.sideCableLine.visible = true;
-    } else if (propType === 'dumbbells') {
-      this.dbL.visible = true;
-      this.dbR.visible = true;
-      this._orientDumbbellToHand(this.dbL, 'l', poseSolver);
-      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
-    } else if (propType === 'barbell') {
-      this.barbell.visible = true;
-      this._alignBarBetweenPalms(this.barbell);
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
+      this._pulleyA.set(1.28, this._mid.y, pel.z + 0.24);
     } else if (propType === 'cable_pulldown') {
-      // Align seat beneath live pelvis & thigh-lock roller directly over live mid-thighs
-      const pel = poseSolver.getBoneWorldPos('pelvis', new THREE.Vector3());
-      const thL = poseSolver.getBoneWorldPos('thigh_l', new THREE.Vector3());
-      const shL = poseSolver.getBoneWorldPos('shin_l', new THREE.Vector3());
-      const spL = poseSolver.getBoneWorldPos('upper_arm_l', new THREE.Vector3());
-      const spR = poseSolver.getBoneWorldPos('upper_arm_r', new THREE.Vector3());
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
+      const thL = poseSolver.getBoneWorldPos('thigh_l', this._vTmp3);
+      const shL = poseSolver.getBoneWorldPos('shin_l', this._vTmp4);
+      const spL = poseSolver.getBoneWorldPos('upper_arm_l', this._knuckleA);
+      const spR = poseSolver.getBoneWorldPos('upper_arm_r', this._knuckleB);
       const shMidZ = (spL.z + spR.z) * 0.5;
 
       const seatY = Math.max(0.32, pel.y - 0.095);
@@ -1279,50 +1220,20 @@ export class GymPropsRig {
       const postH = Math.max(0.24, rollerY);
       this.cRollerPost.scale.set(1, postH / 0.56, 1);
       this.cRollerPost.position.set(0, postH * 0.5, rollerZ + 0.04);
-      this.cableSeat.visible = true;
 
-      this.cableBar.visible = true;
-      this._barDir.subVectors(this._pL, this._pR);
-      const barW = Math.max(0.95, this._barDir.length() + 0.34);
-      this._alignCableBar(barW);
-
-      // Stationary overhead pulley directly above vertical bar path!
-      this.cableLine.visible = true;
-      const arr = this.cableLine.geometry.attributes.position.array;
-      arr[0] = this._mid.x; arr[1] = this._mid.y; arr[2] = this._mid.z;
-      arr[3] = 0; arr[4] = 2.32; arr[5] = shMidZ + 0.15;
-      this.cableLine.geometry.attributes.position.needsUpdate = true;
+      this._pulleyA.set(0, 2.32, shMidZ + 0.15);
     } else if (propType === 'cable_pushdown') {
-      const elL = poseSolver.getBoneWorldPos('forearm_l', new THREE.Vector3());
-      const elR = poseSolver.getBoneWorldPos('forearm_r', new THREE.Vector3());
+      const elL = poseSolver.getBoneWorldPos('forearm_l', this._vTmp2);
+      const elR = poseSolver.getBoneWorldPos('forearm_r', this._vTmp3);
       const elbowMidZ = (elL.z + elR.z) * 0.5;
-
-      this.cableBar.visible = true;
-      this._alignCableBar(0.48);
-
-      // Stationary overhead pulley centered over pushdown arc!
-      this.cableLine.visible = true;
-      const arr = this.cableLine.geometry.attributes.position.array;
-      arr[0] = this._mid.x; arr[1] = this._mid.y; arr[2] = this._mid.z;
-      arr[3] = 0; arr[4] = 2.08; arr[5] = elbowMidZ + 0.24;
-      this.cableLine.geometry.attributes.position.needsUpdate = true;
+      this._pulleyA.set(0, 2.08, elbowMidZ + 0.24);
     } else if (propType === 'cable_face_pull') {
-      this.ropeLines.visible = true;
-      // Stationary horizontal front pulley at eye/face height so cable stays horizontal along +Z!
-      const headPos = poseSolver.getBoneWorldPos('head', new THREE.Vector3());
-      const spL = poseSolver.getBoneWorldPos('upper_arm_l', new THREE.Vector3());
-      const spR = poseSolver.getBoneWorldPos('upper_arm_r', new THREE.Vector3());
+      const headPos = poseSolver.getBoneWorldPos('head', this._vTmp2);
+      const spL = poseSolver.getBoneWorldPos('upper_arm_l', this._vTmp3);
+      const spR = poseSolver.getBoneWorldPos('upper_arm_r', this._vTmp4);
       const cableY = (spL.y + spR.y) * 0.5 + 0.06;
-      const hub = new THREE.Vector3(0, cableY, Math.max(headPos.z + 0.42, this._mid.z + 0.24));
-      this.ropeNode.position.copy(hub);
-      this._positionRopeHalf(this.ropeL, hub, this._pL);
-      this._positionRopeHalf(this.ropeR, hub, this._pR);
-
-      this.cableLine.visible = true;
-      const arr = this.cableLine.geometry.attributes.position.array;
-      arr[0] = hub.x; arr[1] = hub.y; arr[2] = hub.z;
-      arr[3] = 0; arr[4] = cableY; arr[5] = headPos.z + 1.15;
-      this.cableLine.geometry.attributes.position.needsUpdate = true;
+      this._pulleyA.set(0, cableY, headPos.z + 1.15);
+      this._pulleyB.set(0, cableY, headPos.z + 0.42);
     } else if (propType === 'pec_deck_machine' || propType === 'reverse_pec_deck_machine') {
       const isRev = propType === 'reverse_pec_deck_machine';
       const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
@@ -1349,11 +1260,6 @@ export class GymPropsRig {
 
       this.pdHubL.position.set(0.26, overheadY, pivotZ);
       this.pdHubR.position.set(-0.26, overheadY, pivotZ);
-      this.pdGripL.position.copy(this._pL);
-      this.pdGripR.position.copy(this._pR);
-      this._alignSegment(this.pdArmL, this.pdHubL.position, this._pL);
-      this._alignSegment(this.pdArmR, this.pdHubR.position, this._pR);
-      this.pecDeckMachine.visible = true;
     } else if (propType === 'chest_press_machine') {
       const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
       const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
@@ -1376,12 +1282,6 @@ export class GymPropsRig {
       this.cpAxle.position.set(0, overheadY, pivotZ);
       this.cpHubL.position.set(0.26, overheadY, pivotZ);
       this.cpHubR.position.set(-0.26, overheadY, pivotZ);
-
-      this.cpGripL.position.copy(this._pL);
-      this.cpGripR.position.copy(this._pR);
-      this._alignSegment(this.cpArmL, this.cpHubL.position, this._pL);
-      this._alignSegment(this.cpArmR, this.cpHubR.position, this._pR);
-      this.chestPressMachine.visible = true;
     } else if (propType === 'chest_row_machine') {
       const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
       const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
@@ -1409,20 +1309,13 @@ export class GymPropsRig {
       const hingeZ = sp3.z + 0.64;
       this.crHubL.position.set(0.26, hingeY, hingeZ);
       this.crHubR.position.set(-0.26, hingeY, hingeZ);
-      this.crGripL.position.copy(this._pL);
-      this.crGripR.position.copy(this._pR);
-      this._alignSegment(this.crArmL, this.crHubL.position, this._pL);
-      this._alignSegment(this.crArmR, this.crHubR.position, this._pR);
-      this.chestRowMachine.visible = true;
     } else if (propType === 'leg_extension_machine' || propType === 'leg_curl_machine') {
       const isCurl = propType === 'leg_curl_machine';
       const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
       const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
       const thL = poseSolver.getBoneWorldPos('thigh_l', this._vTmp4);
-      const shL = poseSolver.getBoneWorldPos('shin_l', new THREE.Vector3());
-      const ftL = poseSolver.getBoneWorldPos('foot_l', new THREE.Vector3());
-      const shR = poseSolver.getBoneWorldPos('shin_r', new THREE.Vector3());
-      const ftR = poseSolver.getBoneWorldPos('foot_r', new THREE.Vector3());
+      const shL = poseSolver.getBoneWorldPos('shin_l', this._knuckleA);
+      const shR = poseSolver.getBoneWorldPos('shin_r', this._knuckleB);
 
       const seatY = Math.max(0.32, pel.y - 0.13);
       const seatZ = pel.z + 0.16;
@@ -1432,39 +1325,15 @@ export class GymPropsRig {
       this.lmBack.position.set(0, sp3.y + 0.02, sp3.z - 0.16);
       this.lmBack.rotation.set(-10 * DEG2RAD, 0, 0);
 
-      // Weight stack tower cleanly on the -X side so hero camera sightlines stay wide open!
       this.lmTower.position.set(-0.62, 0, seatZ - 0.08);
       this.lmBase.position.set(-0.22, 0.0225, seatZ - 0.02);
 
-      // Highlighted knee-axis pivot hub dynamically aligned to live knee joint!
       const kneeY = (shL.y + shR.y) * 0.5;
       const kneeZ = (shL.z + shR.z) * 0.5;
       this.lmPivotHub.position.set(-0.26, kneeY, kneeZ);
       this.lmPivotRing.position.set(-0.295, kneeY, kneeZ);
       this.lmCrossBar.position.set(-0.26, kneeY, kneeZ);
 
-      // Cylindrical ankle/shin roller positioned 78% down the shin (front for ext, behind for curl)
-      const rYL = shL.y + (ftL.y - shL.y) * 0.78;
-      const rZL = shL.z + (ftL.z - shL.z) * 0.78;
-      const rYR = shR.y + (ftR.y - shR.y) * 0.78;
-      const rZR = shR.z + (ftR.z - shR.z) * 0.78;
-      const shinDirY = ftL.y - shL.y;
-      const shinDirZ = ftL.z - shL.z;
-      const shinLen = Math.max(1e-4, Math.hypot(shinDirY, shinDirZ));
-      // Normal perpendicular to shin in YZ plane pointing forward (+Z when shin hangs down)
-      const normY = -shinDirZ / shinLen;
-      const normZ = shinDirY / shinLen;
-      const sideSign = isCurl ? 0.075 : -0.075;
-      const rollerY = (rYL + rYR) * 0.5 + normY * sideSign;
-      const rollerZ = (rZL + rZR) * 0.5 + normZ * sideSign;
-
-      this.lmAnkleRoller.position.set(0, rollerY, rollerZ);
-      this.lmAnkleCapL.position.set(0.26, rollerY, rollerZ);
-      this.lmAnkleCapR.position.set(-0.26, rollerY, rollerZ);
-      this._vTmp1.set(-0.26, rollerY, rollerZ);
-      this._alignSegment(this.lmLeverArm, this.lmPivotHub.position, this._vTmp1);
-
-      // Mode-specific handles & curl thigh restraint pad
       this.lmSideHandleL.visible = !isCurl;
       this.lmSideHandleR.visible = !isCurl;
       this.lmThighRoller.visible = isCurl;
@@ -1484,14 +1353,11 @@ export class GymPropsRig {
         this.lmCurlHandleL.position.copy(this._pL);
         this.lmCurlHandleR.position.copy(this._pR);
       }
-      this.legMachine.visible = true;
     } else if (propType === 'leg_press_machine') {
       const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
       const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
-      const fL = poseSolver.getBoneWorldPos('foot_l', this._vTmp4);
 
-      // 40° reclined backrest (-50° rotation.x) & seamless front-tilted seat (-18° front UP)
-      const backNormY = -0.6428; // perpendicular down-back to -50° torso
+      const backNormY = -0.6428;
       const backNormZ = -0.7660;
       const backY = sp3.y + 0.11 * backNormY;
       const backZ = sp3.z + 0.11 * backNormZ;
@@ -1503,7 +1369,6 @@ export class GymPropsRig {
       this.lpSeat.position.set(0, seatY, seatZ);
       this.lpSeat.rotation.set(-18 * DEG2RAD, 0, 0);
 
-      // Two slender central support posts grounded to y = 0 (zero side/hip clutter!)
       this._vTmp1.set(0, 0, backZ - 0.14);
       this._knuckleA.set(0, backY, backZ);
       this._alignSegment(this.lpBackPost, this._vTmp1, this._knuckleA);
@@ -1511,22 +1376,22 @@ export class GymPropsRig {
       this._knuckleA.set(0, seatY - 0.02, seatZ);
       this._alignSegment(this.lpSeatPost, this._vTmp1, this._knuckleA);
 
-      // Compact side grips linked directly beneath seat via thin horizontal stub arms
       this.lpHandleL.position.copy(this._pL);
       this.lpHandleR.position.copy(this._pR);
       this._vTmp1.set(0, seatY - 0.02, pel.z + 0.06);
       this._alignSegment(this.lpHandleArmL, this._vTmp1, this._pL);
       this._alignSegment(this.lpHandleArmR, this._vTmp1, this._pR);
 
-      // Ultra-slender low twin 45° chrome guide rails strictly below calves/shins
       const zBot = pel.z + 0.36;
       const yBot = 0.36;
       const railLen = 1.06;
       const u = 0.70710678;
+      this._lpRailBotY = yBot;
+      this._lpRailBotZ = zBot;
+      this._lpRailLen = railLen;
       this.lpRailL.position.set(0.22, yBot + railLen * 0.5 * u, zBot + railLen * 0.5 * u);
       this.lpRailR.position.set(-0.22, yBot + railLen * 0.5 * u, zBot + railLen * 0.5 * u);
 
-      // Minimal floor anchor legs strictly underneath the rails (zero tall front stanchions!)
       const midRailY = yBot + 0.55 * u;
       const midRailZ = zBot + 0.55 * u;
       for (const s of [1, -1]) {
@@ -1538,22 +1403,6 @@ export class GymPropsRig {
         this._knuckleA.set(xR, midRailY, midRailZ);
         this._alignSegment(s > 0 ? this.lpRailMidLegL : this.lpRailMidLegR, this._vTmp1, this._knuckleA);
       }
-
-      // Exact 1-DOF rail-locked translucent footplate centered flush against live soles!
-      const fR = poseSolver.getBoneWorldPos('foot_r', this._knuckleA);
-      const tL = poseSolver.getBoneWorldPos('toes_l', this._knuckleB);
-      const tR = poseSolver.getBoneWorldPos('toes_r', this._gripAxis);
-      const nz = 0.809017; // cos(36°)
-      const ny = 0.587785; // sin(36°)
-      const soleMidY = ((fL.y + fR.y) * 0.5 + (tL.y + tR.y) * 0.5) * 0.5 + ny * 0.036;
-      const soleMidZ = ((fL.z + fR.z) * 0.5 + (tL.z + tR.z) * 0.5) * 0.5 + nz * 0.036;
-      const zOff = 0.365;
-      const targetY = soleMidY + ny * 0.010;
-      const targetZ = soleMidZ + nz * 0.010;
-      const sRailRaw = ((targetZ - zBot + zOff * u) * nz + (targetY - yBot - zOff * u) * ny) / (u * (nz + ny));
-      const sRail = clamp(sRailRaw, 0.20, railLen - 0.14);
-      this.lpSled.position.set(0, yBot + sRail * u, zBot + sRail * u);
-      this.legPressMachine.visible = true;
     } else if (propType === 'preacher_curl_machine') {
       const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp2);
       const sp3 = poseSolver.getBoneWorldPos('spine_03', this._vTmp3);
@@ -1568,7 +1417,6 @@ export class GymPropsRig {
       this.pmSeatPost.scale.set(1, Math.max(0.2, seatY) / 0.42, 1);
       this.pmSeatPost.position.set(0, seatY * 0.5, pel.z + 0.02);
 
-      // 45° angled preacher arm pad resting flush beneath live upper arms!
       const armMidY = (uaL.y + faL.y) * 0.5;
       const armMidZ = (uaL.z + faL.z) * 0.5;
       const dy = faL.y - uaL.y;
@@ -1584,6 +1432,208 @@ export class GymPropsRig {
       const hubZ = faL.z + 0.08;
       this.pmHubL.position.set(0.25, hubY, hubZ);
       this.pmHubR.position.set(-0.25, hubY, hubZ);
+    }
+  }
+
+  update(propType, poseSolver, cacheKey = propType) {
+    this.hideAll();
+    if (!propType || !poseSolver) return;
+
+    const pBoneL = poseSolver.bones.has('middle_01_l') ? 'middle_01_l' : 'hand_l';
+    const pBoneR = poseSolver.bones.has('middle_01_r') ? 'middle_01_r' : 'hand_r';
+    poseSolver.getBoneWorldPos(pBoneL, this._pL);
+    poseSolver.getBoneWorldPos(pBoneR, this._pR);
+    this._mid.copy(this._pL).add(this._pR).multiplyScalar(0.5);
+
+    if (this._lockedKey !== cacheKey || this._lockedProp !== propType) {
+      this.lockStationaryProps(propType, poseSolver, cacheKey);
+    }
+
+    if (propType === 'barbell_flat_bench') {
+      this.flatBench.visible = true;
+      this.barbell.visible = true;
+      this._alignBarBetweenPalms(this.barbell);
+    } else if (propType === 'dumbbells_incline_bench' || propType === 'dumbbells_high_bench') {
+      this.inclineBench.visible = true;
+      this.dbL.visible = true;
+      this.dbR.visible = true;
+      this._orientDumbbellToHand(this.dbL, 'l', poseSolver);
+      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
+    } else if (propType === 'barbell_back_squat') {
+      const sp5 = poseSolver.getBoneWorldPos('spine_05', this._vTmp2);
+      const hd = poseSolver.getBoneWorldPos('head', this._vTmp3);
+      const neckDir = this._vTmp4.subVectors(hd, sp5).normalize();
+      const backZ = sp5.z - 0.095 - neckDir.z * 0.04;
+      const trapY = (this._pL.y + this._pR.y) * 0.5;
+      this.barbell.position.set(0, Math.max(sp5.y + 0.08, trapY - 0.02), backZ);
+      this.barbell.quaternion.identity();
+      this.barbell.visible = true;
+    } else if (propType === 'dip_bars') {
+      this.dipBars.visible = true;
+    } else if (propType === 'single_dumbbell_overhead' || propType === 'single_dumbbell_goblet') {
+      this.singleDb.position.copy(this._mid);
+      this.singleDb.rotation.set(propType === 'single_dumbbell_goblet' ? 0.12 : 0.0, 0, 0);
+      this.singleDb.visible = true;
+    } else if (propType === 'cable_fly_dual') {
+      const pArrL = this.dualCableL.geometry.attributes.position.array;
+      pArrL[0] = this._pL.x; pArrL[1] = this._pL.y; pArrL[2] = this._pL.z;
+      pArrL[3] = this._pulleyA.x; pArrL[4] = this._pulleyA.y; pArrL[5] = this._pulleyA.z;
+      this.dualCableL.geometry.attributes.position.needsUpdate = true;
+
+      const pArrR = this.dualCableR.geometry.attributes.position.array;
+      pArrR[0] = this._pR.x; pArrR[1] = this._pR.y; pArrR[2] = this._pR.z;
+      pArrR[3] = this._pulleyB.x; pArrR[4] = this._pulleyB.y; pArrR[5] = this._pulleyB.z;
+      this.dualCableR.geometry.attributes.position.needsUpdate = true;
+
+      this.dualCableL.visible = true;
+      this.dualCableR.visible = true;
+    } else if (propType === 'cable_seated_row') {
+      this.rowBench.visible = true;
+      this.cableBar.visible = true;
+      this._alignCableBar(0.26);
+
+      this.cableLine.visible = true;
+      const arr = this.cableLine.geometry.attributes.position.array;
+      arr[0] = this._mid.x; arr[1] = this._mid.y; arr[2] = this._mid.z;
+      arr[3] = this._pulleyA.x; arr[4] = this._pulleyA.y; arr[5] = this._pulleyA.z;
+      this.cableLine.geometry.attributes.position.needsUpdate = true;
+    } else if (propType === 'single_db_bench_row') {
+      this.flatBench.visible = true;
+      this.dbR.visible = true;
+      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
+    } else if (propType === 'incline_push_up_bench') {
+      this.flatBench.visible = true;
+    } else if (propType === 'dumbbells_rear_bench') {
+      this.flatBench.visible = true;
+      this.dbL.visible = true;
+      this.dbR.visible = true;
+      this._orientDumbbellToHand(this.dbL, 'l', poseSolver);
+      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
+    } else if (propType === 'barbell_hip_thrust') {
+      const pel = poseSolver.getBoneWorldPos('pelvis', this._vTmp3);
+      this.flatBench.visible = true;
+      this.barbell.position.set(0, pel.y + 0.095, pel.z + 0.08);
+      this.barbell.quaternion.identity();
+      this.barbell.visible = true;
+    } else if (propType === 'calf_block_dumbbells') {
+      this.calfBlock.visible = true;
+      this.dbL.visible = true;
+      this.dbR.visible = true;
+      this._orientDumbbellToHand(this.dbL, 'l', poseSolver);
+      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
+    } else if (propType === 'cable_pallof_side') {
+      this.cableBar.visible = true;
+      this._alignCableBar(0.22);
+      const sArr = this.sideCableLine.geometry.attributes.position.array;
+      sArr[0] = this._mid.x; sArr[1] = this._mid.y; sArr[2] = this._mid.z;
+      sArr[3] = this._pulleyA.x; sArr[4] = this._pulleyA.y; sArr[5] = this._pulleyA.z;
+      this.sideCableLine.geometry.attributes.position.needsUpdate = true;
+      this.sideCableLine.visible = true;
+    } else if (propType === 'dumbbells') {
+      this.dbL.visible = true;
+      this.dbR.visible = true;
+      this._orientDumbbellToHand(this.dbL, 'l', poseSolver);
+      this._orientDumbbellToHand(this.dbR, 'r', poseSolver);
+    } else if (propType === 'barbell') {
+      this.barbell.visible = true;
+      this._alignBarBetweenPalms(this.barbell);
+    } else if (propType === 'cable_pulldown') {
+      this.cableSeat.visible = true;
+      this.cableBar.visible = true;
+      this._barDir.subVectors(this._pL, this._pR);
+      const barW = Math.max(0.95, this._barDir.length() + 0.34);
+      this._alignCableBar(barW);
+
+      this.cableLine.visible = true;
+      const arr = this.cableLine.geometry.attributes.position.array;
+      arr[0] = this._mid.x; arr[1] = this._mid.y; arr[2] = this._mid.z;
+      arr[3] = this._pulleyA.x; arr[4] = this._pulleyA.y; arr[5] = this._pulleyA.z;
+      this.cableLine.geometry.attributes.position.needsUpdate = true;
+    } else if (propType === 'cable_pushdown') {
+      this.cableBar.visible = true;
+      this._alignCableBar(0.48);
+
+      this.cableLine.visible = true;
+      const arr = this.cableLine.geometry.attributes.position.array;
+      arr[0] = this._mid.x; arr[1] = this._mid.y; arr[2] = this._mid.z;
+      arr[3] = this._pulleyA.x; arr[4] = this._pulleyA.y; arr[5] = this._pulleyA.z;
+      this.cableLine.geometry.attributes.position.needsUpdate = true;
+    } else if (propType === 'cable_face_pull') {
+      this.ropeLines.visible = true;
+      const hub = this._vTmp5.set(0, this._pulleyA.y, Math.max(this._pulleyB.z, this._mid.z + 0.24));
+      this.ropeNode.position.copy(hub);
+      this._positionRopeHalf(this.ropeL, hub, this._pL);
+      this._positionRopeHalf(this.ropeR, hub, this._pR);
+
+      this.cableLine.visible = true;
+      const arr = this.cableLine.geometry.attributes.position.array;
+      arr[0] = hub.x; arr[1] = hub.y; arr[2] = hub.z;
+      arr[3] = this._pulleyA.x; arr[4] = this._pulleyA.y; arr[5] = this._pulleyA.z;
+      this.cableLine.geometry.attributes.position.needsUpdate = true;
+    } else if (propType === 'pec_deck_machine' || propType === 'reverse_pec_deck_machine') {
+      this.pdGripL.position.copy(this._pL);
+      this.pdGripR.position.copy(this._pR);
+      this._alignSegment(this.pdArmL, this.pdHubL.position, this._pL);
+      this._alignSegment(this.pdArmR, this.pdHubR.position, this._pR);
+      this.pecDeckMachine.visible = true;
+    } else if (propType === 'chest_press_machine') {
+      this.cpGripL.position.copy(this._pL);
+      this.cpGripR.position.copy(this._pR);
+      this._alignSegment(this.cpArmL, this.cpHubL.position, this._pL);
+      this._alignSegment(this.cpArmR, this.cpHubR.position, this._pR);
+      this.chestPressMachine.visible = true;
+    } else if (propType === 'chest_row_machine') {
+      this.crGripL.position.copy(this._pL);
+      this.crGripR.position.copy(this._pR);
+      this._alignSegment(this.crArmL, this.crHubL.position, this._pL);
+      this._alignSegment(this.crArmR, this.crHubR.position, this._pR);
+      this.chestRowMachine.visible = true;
+    } else if (propType === 'leg_extension_machine' || propType === 'leg_curl_machine') {
+      const isCurl = propType === 'leg_curl_machine';
+      const shL = poseSolver.getBoneWorldPos('shin_l', this._vTmp2);
+      const ftL = poseSolver.getBoneWorldPos('foot_l', this._vTmp3);
+      const shR = poseSolver.getBoneWorldPos('shin_r', this._vTmp4);
+      const ftR = poseSolver.getBoneWorldPos('foot_r', this._vTmp5);
+
+      const rYL = shL.y + (ftL.y - shL.y) * 0.78;
+      const rZL = shL.z + (ftL.z - shL.z) * 0.78;
+      const rYR = shR.y + (ftR.y - shR.y) * 0.78;
+      const rZR = shR.z + (ftR.z - shR.z) * 0.78;
+      const shinDirY = ftL.y - shL.y;
+      const shinDirZ = ftL.z - shL.z;
+      const shinLen = Math.max(1e-4, Math.hypot(shinDirY, shinDirZ));
+      const normY = -shinDirZ / shinLen;
+      const normZ = shinDirY / shinLen;
+      const sideSign = isCurl ? 0.075 : -0.075;
+      const rollerY = (rYL + rYR) * 0.5 + normY * sideSign;
+      const rollerZ = (rZL + rZR) * 0.5 + normZ * sideSign;
+
+      this.lmAnkleRoller.position.set(0, rollerY, rollerZ);
+      this.lmAnkleCapL.position.set(0.26, rollerY, rollerZ);
+      this.lmAnkleCapR.position.set(-0.26, rollerY, rollerZ);
+      this._vTmp1.set(-0.26, rollerY, rollerZ);
+      this._alignSegment(this.lmLeverArm, this.lmPivotHub.position, this._vTmp1);
+      this.legMachine.visible = true;
+    } else if (propType === 'leg_press_machine') {
+      const fL = poseSolver.getBoneWorldPos('foot_l', this._vTmp4);
+      const fR = poseSolver.getBoneWorldPos('foot_r', this._knuckleA);
+      const tL = poseSolver.getBoneWorldPos('toes_l', this._knuckleB);
+      const tR = poseSolver.getBoneWorldPos('toes_r', this._gripAxis);
+      const u = 0.70710678;
+      const nz = 0.809017;
+      const ny = 0.587785;
+      const soleMidY = ((fL.y + fR.y) * 0.5 + (tL.y + tR.y) * 0.5) * 0.5 + ny * 0.036;
+      const soleMidZ = ((fL.z + fR.z) * 0.5 + (tL.z + tR.z) * 0.5) * 0.5 + nz * 0.036;
+      const zOff = 0.365;
+      const targetY = soleMidY + ny * 0.010;
+      const targetZ = soleMidZ + nz * 0.010;
+      const yBot = this._lpRailBotY;
+      const zBot = this._lpRailBotZ;
+      const sRailRaw = ((targetZ - zBot + zOff * u) * nz + (targetY - yBot - zOff * u) * ny) / (u * (nz + ny));
+      const sRail = clamp(sRailRaw, 0.20, this._lpRailLen - 0.14);
+      this.lpSled.position.set(0, yBot + sRail * u, zBot + sRail * u);
+      this.legPressMachine.visible = true;
+    } else if (propType === 'preacher_curl_machine') {
       this._alignSegment(this.pmArmL, this.pmHubL.position, this._pL);
       this._alignSegment(this.pmArmR, this.pmHubR.position, this._pR);
       this.pmCurlBar.position.copy(this._mid);

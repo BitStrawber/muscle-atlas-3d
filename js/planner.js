@@ -1,7 +1,7 @@
 // 周计划只存训练记录。肌肉热图和容量建议随动作库及计划实时计算。
 export const STORAGE_KEY = 'muscle_atlas_planner_v2';
-export const DEFAULT_PLAN_ID = 'default_user_custom_v5';
-const DEFAULT_SEED_KEY = 'muscle_atlas_default_user_custom_v5_seeded';
+export const DEFAULT_PLAN_ID = 'default_user_custom_v6';
+const DEFAULT_SEED_KEY = 'muscle_atlas_default_user_custom_v6_seeded';
 export const DAY_LABELS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 export const GOAL_OPTIONS = [
   { id: 'hypertrophy', label: '增肌塑形' },
@@ -56,7 +56,7 @@ export const VOLUME_LANDMARKS = [
   landmark('core', '核心与竖脊肌', 4, 16, 24, [
     'rectus_abdominis', 'external_oblique', 'internal_oblique', 'transversus_abdominis',
     'quadratus_lumborum', 'deep_spinal_muscles', 'pelvic_floor', 'erector_spinae',
-  ], ['pallof_press', 'hanging_leg_raise', 'crunch', 'side_bend'], 24),
+  ], ['reverse_crunch', 'dead_bug', 'bird_dog', 'pallof_press', 'hanging_leg_raise'], 24),
   landmark('adductors', '髋内收/前锯稳定', 0, 6, 12, [
     'adductor_magnus', 'adductor_longus', 'adductor_brevis', 'pectineus', 'gracilis', 'serratus_anterior',
   ], ['squat', 'push_up', 'pike_push_up'], 36),
@@ -111,6 +111,9 @@ const EXERCISES = {
   preacher_curl: defaults(3, 12, 60, 'biceps_brachii_short'),
   incline_push_up: defaults(3, 12, 60, 'pectoralis_major_sternocostal'),
   underhand_lat_pulldown: defaults(4, 10, 90, 'latissimus_dorsi'),
+  reverse_crunch: defaults(3, 12, 45, 'rectus_abdominis'),
+  dead_bug: defaults(3, 10, 45, 'transversus_abdominis'),
+  bird_dog: defaults(2, 10, 45, 'deep_spinal_muscles'),
 };
 
 const validExercise = id => typeof id === 'string' && Object.hasOwn(EXERCISES, id);
@@ -341,22 +344,22 @@ export function generatePlan({ goal = 'hypertrophy', daysPerWeek = 4, equipment 
         cbPull: [['lat_pulldown', 4, '8-12', 90], ['barbell_row', 3, '8-10', 120], ['incline_push_up', 4, '10-15', 60], ['bicep_curl', 2, '10-12', 60]],
         cbPush: [['bench_press', 4, '6-10', 120], ['pec_deck_fly', 3, '12-15', 75], ['underhand_lat_pulldown', 4, '8-12', 90], ['seated_cable_row', 2, '10-12', 90], ['tricep_pushdown', 3, '10-12', 60]],
         cbLegs: [['barbell_squat', 3, '6-8', 150], ['rdl', 3, '8-10', 120], ['leg_press', 3, '10-12', 120], ['seated_leg_curl', 2, '10-12', 75], ['standing_calf_raise', 6, '12-15', 60], ['chin_up', 2, '6-10', 90], ['lateral_raise', 2, '12-15', 60], ['pallof_press', 2, '12-15', 60]],
-        cbCoreA: [['crunch', 3, '15-20', 45], ['side_bend', 3, '12-15', 45]],
-        cbCoreB: [['crunch', 2, '15-20', 45], ['side_bend', 2, '12-15', 45]],
+        cbCoreA: [['reverse_crunch', 3, '12-15', 45], ['dead_bug', 3, '10-12', 45], ['bird_dog', 2, '10-12', 45]],
+        cbCoreB: [['reverse_crunch', 2, '12-15', 45], ['dead_bug', 2, '10-12', 45], ['bird_dog', 2, '10-12', 45]],
       },
       dumbbell: {
         cbPush: [['incline_press', 3, '8-12', 90], ['push_up', 3, '10-15', 60], ['single_arm_db_row', 3, '10-12', 90], ['lateral_raise', 2, '12-15', 60], ['overhead_tricep_ext', 2, '10-12', 60]],
         cbPull: [['single_arm_db_row', 3, '8-12', 90], ['rear_delt_fly', 3, '12-15', 60], ['incline_press', 2, '10-12', 90], ['hammer_curl', 3, '10-12', 60]],
         cbLegs: [['goblet_squat', 3, '8-12', 90], ['bulgarian_split_squat', 3, '8-10', 90], ['forward_lunge', 2, '10-12', 90], ['standing_calf_raise', 4, '12-15', 60]],
-        cbCoreA: [['crunch', 3, '15-20', 45], ['side_bend', 2, '12-15', 45]],
-        cbCoreB: [['side_bend', 2, '12-15', 45], ['crunch', 2, '15-20', 45]],
+        cbCoreA: [['reverse_crunch', 3, '12-15', 45], ['dead_bug', 3, '10-12', 45], ['bird_dog', 2, '10-12', 45]],
+        cbCoreB: [['reverse_crunch', 2, '12-15', 45], ['dead_bug', 2, '10-12', 45], ['bird_dog', 2, '10-12', 45]],
       },
       bodyweight: {
         cbPush: [['push_up', 4, '10-15', 60], ['chest_dip', 3, '8-12', 90], ['chin_up', 2, '6-10', 90], ['pike_push_up', 2, '8-12', 90]],
         cbPull: [['chin_up', 4, '6-10', 120], ['push_up', 3, '10-15', 60], ['hanging_leg_raise', 2, '10-12', 60]],
         cbLegs: [['squat', 4, '12-20', 60], ['jumping_jack', 2, '20-30', 45], ['standing_calf_raise', 3, '15-20', 45]],
-        cbCoreA: [['crunch', 3, '15-20', 45], ['side_bend', 2, '12-15', 45]],
-        cbCoreB: [['hanging_leg_raise', 2, '10-12', 60], ['side_bend', 2, '12-15', 45]],
+        cbCoreA: [['reverse_crunch', 3, '12-15', 45], ['dead_bug', 3, '10-12', 45], ['bird_dog', 2, '10-12', 45]],
+        cbCoreB: [['reverse_crunch', 2, '12-15', 45], ['dead_bug', 2, '10-12', 45], ['bird_dog', 2, '10-12', 45]],
       },
     }[equipment];
     const cbTitles = {
@@ -504,8 +507,11 @@ for (const [group, bases] of Object.entries(MUSCLE_GROUPS)) GROUP_BASES.set(grou
 // 轻负荷徒手核心/有氧在未填写负重时按肌肥大刺激强度折算；填负重后按 1.0 计。
 function exerciseIntensityFactor(id, weightKg) {
   if (Number(weightKg) > 0) return 1.0;
-  if (id === 'crunch') return 0.6;
-  if (id === 'side_bend') return 0.5;
+  if (id === 'reverse_crunch') return 0.75;
+  if (id === 'dead_bug') return 0.70;
+  if (id === 'bird_dog') return 0.60;
+  if (id === 'crunch') return 0.60;
+  if (id === 'side_bend') return 0.50;
   if (id === 'jumping_jack') return 0.35;
   return 1.0;
 }
@@ -994,12 +1000,13 @@ export function createDefaultWeeklyPlan() {
     makeWorkoutItem('bicep_curl', { sets: 2, reps: '10-12', restSec: 60 }),
   ];
 
-  // 周二：核心激活与恢复（纯核心动作，零上肢未恢复协同肌介入）
+  // 周二：核心激活与稳定（反向卷腹 + 动态死虫式 + 鸟狗式）
   plan.days[1].isRest = false;
-  plan.days[1].title = '核心激活与恢复';
+  plan.days[1].title = '核心激活与稳定';
   plan.days[1].items = [
-    makeWorkoutItem('crunch', { sets: 3, reps: '15-20', restSec: 45 }),
-    makeWorkoutItem('side_bend', { sets: 3, reps: '12-15', restSec: 45 }),
+    makeWorkoutItem('reverse_crunch', { sets: 3, reps: '12-15', restSec: 45 }),
+    makeWorkoutItem('dead_bug', { sets: 3, reps: '10-12', restSec: 45 }),
+    makeWorkoutItem('bird_dog', { sets: 2, reps: '10-12', restSec: 45 }),
   ];
 
   // 周三：胸主导 + 辅背平衡（杠铃卧推 + 蝴蝶机夹胸 + 反手高位下拉4组 + 坐姿划船，胸总量≤7组确保周五满血）
@@ -1013,12 +1020,13 @@ export function createDefaultWeeklyPlan() {
     makeWorkoutItem('tricep_pushdown', { sets: 3, reps: '10-12', restSec: 60 }),
   ];
 
-  // 周四：核心强化与恢复（纯核心动作，零上肢未恢复协同肌介入）
+  // 周四：核心强化与稳定（反向卷腹 + 动态死虫式 + 鸟狗式）
   plan.days[3].isRest = false;
-  plan.days[3].title = '核心强化与恢复';
+  plan.days[3].title = '核心强化与稳定';
   plan.days[3].items = [
-    makeWorkoutItem('crunch', { sets: 2, reps: '15-20', restSec: 45 }),
-    makeWorkoutItem('side_bend', { sets: 2, reps: '12-15', restSec: 45 }),
+    makeWorkoutItem('reverse_crunch', { sets: 2, reps: '12-15', restSec: 45 }),
+    makeWorkoutItem('dead_bug', { sets: 2, reps: '10-12', restSec: 45 }),
+    makeWorkoutItem('bird_dog', { sets: 2, reps: '10-12', restSec: 45 }),
   ];
 
   // 周五：下肢腿臀 + 引体/肩中束（不含牧师凳，全部主动肌与辅助肌 100% 满血就绪）
@@ -1067,7 +1075,7 @@ export function loadPlannerState() {
   if (plans.length) {
     if (!alreadySeeded && !ids.has(DEFAULT_PLAN_ID)) {
       const defPlan = createDefaultWeeklyPlan();
-      const prevIdx = plans.findIndex((p) => p.id === 'default_user_custom_v4' || p.id === 'default_antag_bc_v3' || p.id === 'default_antag_bc_v2' || p.id === 'default_antag_cb_v1');
+      const prevIdx = plans.findIndex((p) => p.id === 'default_user_custom_v5' || p.id === 'default_user_custom_v4' || p.id === 'default_antag_bc_v3' || p.id === 'default_antag_bc_v2' || p.id === 'default_antag_cb_v1');
       const prevDoneSets = prevIdx >= 0
         ? plans[prevIdx].days.reduce((s, d) => s + d.items.reduce((a, it) => a + (it.completedSets?.length || 0), 0), 0)
         : -1;

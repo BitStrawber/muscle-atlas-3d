@@ -391,26 +391,47 @@ export const FITNESS_MUSCLES = [
   // ================= 核心 CORE =================
   {
     id: 'rectus_abdominis',
-    name: '腹直肌',
+    name: '腹直肌（上腹/下腹分区）',
     enName: 'Rectus Abdominis',
     region: 'core',
     regionLabel: '核心',
+    coreLayer: 1,
+    coreLayerLabel: '第 1 层 · 表层前壁',
     isSmall: false,
     accentHex: '#ef4444',
     focusCamera: { azimuth: 14, elevation: 6, distance: 1.38, target: [0, 1.04, 0.12] },
     originText: '耻骨联合与耻骨嵴',
     insertionText: '胸骨剑突及第5-7肋软骨前表面',
-    fiberDirection: '垂直节段带状力线，收缩时向下拉近胸骨与骨盆间距，驱动胸腰椎卷曲。',
-    actions: ['脊柱胸腰段屈曲（卷腹）', '骨盆后倾', '抗过伸核心稳定'],
-    biomechCue: '卷腹应专注于脊柱弯曲卷起胸廓，而非直背屈髋；深蹲、硬拉与卧推中通过腹内压等长锁紧脊柱。',
-    recommendedExercises: ['crunch', 'push_up', 'chin_up'],
+    fiberDirection: '垂直节段带状力线，被腱划分隔为多段：上腹段主导胸廓向下卷曲，下腹段主导骨盆后倾上卷与抗过伸稳定。',
+    actions: ['胸椎屈曲（上腹主导·卷腹）', '骨盆后倾上卷（下腹主导·反向卷腹）', '抗过伸核心稳定（动态死虫式）'],
+    biomechCue: '虽为同一块肌腹，但上腹与下腹在神经募集与力学支点上侧重不同：固定骨盆卷胸廓偏上腹；固定胸廓卷骨盆或抗腰椎反弓偏下腹。',
+    recommendedExercises: ['reverse_crunch', 'dead_bug', 'crunch', 'hanging_leg_raise'],
     demoAction: {
       label: '脊柱前屈（卷腹轨迹）',
       poseA: { spine: { flexion: -6 } },
       poseB: { spine: { flexion: 42 } },
     },
     heads: [
-      { base: 'rectus_abdominis', name: '腹直肌全束', enName: 'Rectus Abdominis', pullDirL: [0.04, 0.99, -0.06] },
+      {
+        id: 'rectus_upper',
+        base: 'rectus_abdominis',
+        segment: 'upper',
+        name: '上腹段（胸骨→脐上）',
+        enName: 'Upper Rectus Abdominis',
+        pullDirL: [0.04, 0.99, -0.06],
+        cue: '胸椎屈曲主导：肋骨下缘向耻骨向下卷曲（如仰卧卷腹）。',
+        recommendedExercises: ['crunch'],
+      },
+      {
+        id: 'rectus_lower',
+        base: 'rectus_abdominis',
+        segment: 'lower',
+        name: '下腹段（耻骨→脐下）',
+        enName: 'Lower Rectus Abdominis',
+        pullDirL: [-0.04, -0.99, 0.06],
+        cue: '骨盆后倾与抗过伸主导：耻骨向肋骨向上卷起并压稳下背（如反向卷腹、动态死虫式、悬垂举腿）。',
+        recommendedExercises: ['reverse_crunch', 'dead_bug', 'hanging_leg_raise'],
+      },
     ],
   },
   {
@@ -419,6 +440,8 @@ export const FITNESS_MUSCLES = [
     enName: 'External & Internal Obliques',
     region: 'core',
     regionLabel: '核心',
+    coreLayer: 2,
+    coreLayerLabel: '第 1–2 层 · 表/中层侧壁',
     isSmall: false,
     accentHex: '#f97316',
     focusCamera: { azimuth: 56, elevation: 6, distance: 1.38, target: [0.06, 1.03, 0.10] },
@@ -427,7 +450,7 @@ export const FITNESS_MUSCLES = [
     fiberDirection: '交叉“X型”斜向力线：腹外斜肌呈插兜方向斜向下内，腹内斜肌垂直交错，形成天然核心束腰。',
     actions: ['躯干同侧侧屈', '躯干旋转', '抗旋转核心稳定'],
     biomechCue: '体侧屈与抗旋转推举（Pallof Press）是精准刺激斜向核心力线的经典方式。',
-    recommendedExercises: ['side_bend', 'crunch', 'push_up'],
+    recommendedExercises: ['dead_bug', 'pallof_press', 'bird_dog', 'side_bend'],
     demoAction: {
       label: '躯干额状面侧屈',
       poseA: { spine: { side_bend: -24 } },
@@ -701,6 +724,8 @@ export const FITNESS_MUSCLES = [
     enName: 'Transversus Abdominis',
     region: 'core',
     regionLabel: '深层小肌',
+    coreLayer: 3,
+    coreLayerLabel: '第 3 层 · 最深层环状束腰',
     isSmall: true,
     coveredBy: ['rectus_abdominis', 'external_oblique', 'internal_oblique'],
     accentHex: '#22d3ee',
@@ -710,7 +735,7 @@ export const FITNESS_MUSCLES = [
     fiberDirection: '最深层水平环绕腹腔的“天然举重腰带”，肌纤维自后外侧沿胸腹壁横向绕向腹前正中腹白线。',
     actions: ['横向收紧腹壁建立360°腹内压', '预先锁紧腰椎与骶髂关节', '对抗脊柱旋转与剪切力'],
     biomechCue: '已自动剥离表层腹直肌与腹内外斜肌；大重量深蹲、硬拉及 Pallof Press 前深吸气向四周撑紧腰腹正是激活腹横肌。',
-    recommendedExercises: ['pallof_press', 'crunch', 'barbell_squat'],
+    recommendedExercises: ['dead_bug', 'bird_dog', 'pallof_press', 'reverse_crunch'],
     demoAction: {
       label: '等长收束腹壁示范',
       poseA: { spine: { flexion: -4 } },
@@ -726,6 +751,8 @@ export const FITNESS_MUSCLES = [
     enName: 'Quadratus Lumborum & Multifidus',
     region: 'core',
     regionLabel: '深层小肌',
+    coreLayer: 4,
+    coreLayerLabel: '第 4 层 · 深层后壁护腰',
     isSmall: true,
     coveredBy: ['erector_spinae', 'latissimus_dorsi'],
     accentHex: '#38bdf8',
@@ -735,7 +762,7 @@ export const FITNESS_MUSCLES = [
     fiberDirection: '深藏于竖脊肌与背阔肌之下：腰方肌连接骨盆与第12肋形成侧方拉索，多裂肌紧贴椎弓板提供节段级脊柱刚度。',
     actions: ['单侧骨盆上提与脊柱侧屈（腰方肌）', '脊柱节段抗剪切与抗旋转稳定（多裂肌）', '辅助深呼气降肋（下后锯肌）'],
     biomechCue: '久坐腰酸或单侧负重偏移常与腰方肌失衡有关；隐藏表层竖脊肌与背阔肌后可直视这套深层护腰系统。',
-    recommendedExercises: ['side_bend', 'rdl', 'barbell_squat'],
+    recommendedExercises: ['bird_dog', 'dead_bug', 'rdl', 'barbell_squat'],
     demoAction: {
       label: '躯干侧屈展示深层护腰',
       poseA: { spine: { side_bend: -18 } },
@@ -1688,6 +1715,7 @@ export const RIGGED_EXERCISES = [
     camera: { azimuth: 54, elevation: 24, distance: 2.0, target: [0, 0.28, 0.38] },
     primaryMuscleGroup: 'rectus_abdominis',
     primaryBase: 'rectus_abdominis',
+    primarySegment: 'upper',
     resistanceDir: [0, -1, 0],
     resistanceLabel: '垂直向下上躯干重力（腹直肌沿胸骨-耻骨垂直力线卷曲胸廓对抗重力矩）',
     jointName: '胸腰椎脊柱屈曲',
@@ -2049,7 +2077,8 @@ export const RIGGED_EXERCISES = [
     type: '持续张力水平拉',
     equipmentLabel: '低位绳索 + V把',
     prop: 'cable_seated_row',
-    camera: { azimuth: 126, elevation: 12, distance: 2.30, target: [0, 0.78, 0.34] },
+    propAnchorT: 0,
+    camera: { azimuth: 122, elevation: 14, distance: 2.38, target: [0, 0.62, 0.36] },
     primaryMuscleGroup: 'latissimus_dorsi',
     primaryBase: 'latissimus_dorsi',
     resistanceDir: [0, 0, 1],
@@ -2062,22 +2091,22 @@ export const RIGGED_EXERCISES = [
     },
     poseA: {
       grounded: false,
-      rootOffset: [0, -0.30, 0.0],
-      joints: { root: { flexion: 8 }, neck_01: { flexion: -6 } },
-      spine: { flexion: 2 },
-      bilateral: { scapula: { protraction: 18 }, thigh: { flexion: 78, abduction: 10 }, shin: { flexion: 24 }, foot: { dorsiflexion: 10 } },
+      rootOffset: [0, -0.38, 0.0],
+      joints: { root: { flexion: 0 }, neck_01: { flexion: -4 } },
+      spine: { flexion: 8 },
+      bilateral: { scapula: { protraction: 18 }, thigh: { flexion: 76, abduction: 10 }, shin: { flexion: 26 }, foot: { dorsiflexion: 10 } },
     },
     poseB: {
       grounded: false,
-      rootOffset: [0, -0.30, 0.0],
-      joints: { root: { flexion: -5 }, neck_01: { flexion: 4 } },
-      spine: { flexion: -6 },
-      bilateral: { scapula: { protraction: -18, elevation: -6 }, thigh: { flexion: 78, abduction: 10 }, shin: { flexion: 24 }, foot: { dorsiflexion: 10 } },
+      rootOffset: [0, -0.38, 0.0],
+      joints: { root: { flexion: 0 }, neck_01: { flexion: 2 } },
+      spine: { flexion: -4 },
+      bilateral: { scapula: { protraction: -18, elevation: -6 }, thigh: { flexion: 76, abduction: 10 }, shin: { flexion: 26 }, foot: { dorsiflexion: 10 } },
     },
     ikSpec(t, sm) {
       return {
-        targetL: [0.08 + 0.04 * t, sm.y - 0.20, sm.z + 0.56 - 0.38 * t],
-        poleL: [0.32, -0.55, -0.76],
+        targetL: [0.09 + 0.04 * t, sm.y - 0.20, sm.z + 0.54 - 0.36 * t],
+        poleL: [0.30, -0.58, -0.76],
         grip: 'neutral',
         fist: 1.0,
       };
@@ -2341,6 +2370,7 @@ export const RIGGED_EXERCISES = [
     type: '单腿臀腿黄金动作',
     equipmentLabel: '双哑铃 + 后脚垫凳',
     prop: 'dumbbells_rear_bench',
+    propAnchorT: 0.5,
     camera: { azimuth: 56, elevation: 12, distance: 2.35, target: [0, 0.78, -0.10] },
     primaryMuscleGroup: 'gluteus_maximus',
     primaryBase: 'gluteus_maximus',
@@ -2360,7 +2390,7 @@ export const RIGGED_EXERCISES = [
       joints: {
         root: { flexion: 16 }, neck_01: { flexion: -6 },
         thigh_l: { flexion: 98, abduction: 6 }, shin_l: { flexion: 94 }, foot_l: { dorsiflexion: 12 },
-        thigh_r: { flexion: -18, abduction: 6 }, shin_r: { flexion: 84 }, foot_r: { dorsiflexion: -34 },
+        thigh_r: { flexion: -22, abduction: 6 }, shin_r: { flexion: 88 }, foot_r: { dorsiflexion: -34 },
       },
       spine: { flexion: -4 },
       bilateral: { upper_arm: { abduction: 7, flexion: 12 }, forearm: { flexion: 10 }, radius: { supination: -85 } },
@@ -2374,7 +2404,7 @@ export const RIGGED_EXERCISES = [
       joints: {
         root: { flexion: 8 }, neck_01: { flexion: -2 },
         thigh_l: { flexion: 18, abduction: 6 }, shin_l: { flexion: 14 }, foot_l: { dorsiflexion: 4 },
-        thigh_r: { flexion: -22, abduction: 6 }, shin_r: { flexion: 56 }, foot_r: { dorsiflexion: -32 },
+        thigh_r: { flexion: -38, abduction: 6 }, shin_r: { flexion: 22 }, foot_r: { dorsiflexion: -32 },
       },
       spine: { flexion: -2 },
       bilateral: { upper_arm: { abduction: 7, flexion: 6 }, forearm: { flexion: 10 }, radius: { supination: -85 } },
@@ -2395,6 +2425,7 @@ export const RIGGED_EXERCISES = [
     type: '臀大肌顶峰缩短王牌',
     equipmentLabel: '杠铃 + 靠背平板凳',
     prop: 'barbell_hip_thrust',
+    propAnchorT: 0.5,
     camera: { azimuth: 56, elevation: 14, distance: 2.35, target: [0, 0.44, 0.05] },
     primaryMuscleGroup: 'gluteus_maximus',
     primaryBase: 'gluteus_maximus',
@@ -2544,6 +2575,7 @@ export const RIGGED_EXERCISES = [
     camera: { azimuth: 54, elevation: 8, distance: 2.65, target: [0, 1.38, 0.14] },
     primaryMuscleGroup: 'rectus_abdominis',
     primaryBase: 'rectus_abdominis',
+    primarySegment: 'lower',
     resistanceDir: [0, -1, 0],
     resistanceLabel: '下肢悬臂重力矩（卷起骨盆后倾对抗重力，深度刺激腹直肌下段与髂腰肌）',
     jointName: '骨盆后倾 + 屈髋屈脊柱',
@@ -3214,6 +3246,167 @@ export const RIGGED_EXERCISES = [
     ],
     mistakes: '常见错误：大幅后仰靠腰惯性甩动；或肘部外翻变成耸肩硬拽。',
   },
+  {
+    id: 'reverse_crunch',
+    source: 'procedural',
+    name: '反向卷腹',
+    enName: 'Reverse Crunch',
+    region: 'core',
+    type: '骨盆后倾下腹孤立',
+    equipmentLabel: '地面瑜伽垫',
+    prop: null,
+    camera: { azimuth: 62, elevation: 22, distance: 2.10, target: [0, 0.32, 0.16] },
+    primaryMuscleGroup: 'rectus_abdominis',
+    primaryBase: 'rectus_abdominis',
+    primarySegment: 'lower',
+    resistanceDir: [0, -1, 0],
+    resistanceLabel: '下肢重力臂阻力（固定上背与胸廓，利用腹直肌下段与腹斜肌驱动骨盆后倾卷起）',
+    jointName: '骨盆后倾 + 下腰椎屈曲',
+    recruitment: {
+      drives: { rectus_abdominis: 1.0, internal_oblique: 0.80, external_oblique: 0.74 },
+      assists: { transversus_abdominis: 0.72, psoas_major: 0.40 },
+      holds: { iliacus: 0.34 },
+    },
+    poseA: {
+      grounded: false,
+      rootOffset: [0, 0.082, 0.993],
+      joints: { root: { flexion: -90 }, neck_01: { flexion: 10 } },
+      spine: { flexion: 0 },
+      bilateral: { thigh: { flexion: 68, abduction: 8 }, shin: { flexion: 84 }, foot: { dorsiflexion: -10 } },
+    },
+    poseB: {
+      grounded: false,
+      rootOffset: [0, 0.571, 0.918],
+      joints: { root: { flexion: -118 }, neck_01: { flexion: 12 } },
+      spine: { flexion: 30 },
+      bilateral: { thigh: { flexion: 114, abduction: 8 }, shin: { flexion: 106 }, foot: { dorsiflexion: -12 } },
+    },
+    ikSpec() {
+      return {
+        targetL: [0.34, 0.03, 0.08],
+        poleL: [0.65, 0.28, -0.20],
+        grip: 'pronated',
+        wristFlexDeg: -4,
+        fist: 0.0,
+      };
+    },
+    cues: [
+      '双手掌心向下贴稳垫面，上背与肩胛全程贴地固定，避免借颈部发力抬起。',
+      '发力重点是“把耻骨卷向胸骨”实现骨盆后倾离地，而非用大腿惯性向脸部猛踢。',
+      '回放离心控制 2–3 秒至腰椎刚刚稳贴垫面，保持下腹持续张力不彻底泄力。',
+    ],
+    mistakes: '常见错误：猛甩双腿借惯性砸回地面；或回放时下背拱起脱离垫面。',
+  },
+  {
+    id: 'dead_bug',
+    source: 'procedural',
+    name: '动态死虫式',
+    enName: 'Dynamic Dead Bug',
+    region: 'core',
+    type: '抗伸展深层核心稳定',
+    equipmentLabel: '地面瑜伽垫',
+    prop: null,
+    camera: { azimuth: 56, elevation: 26, distance: 2.22, target: [0, 0.30, 0.06] },
+    primaryMuscleGroup: 'transversus_abdominis',
+    primaryBase: 'transversus_abdominis',
+    primarySegment: 'lower',
+    resistanceDir: [0, -1, 0],
+    resistanceLabel: '对侧肢体伸展产生的长力臂抗伸展力矩（腹横肌与下腹锁死腰椎零反弓）',
+    jointName: '对侧屈肩伸髋 + 抗腰椎过伸',
+    recruitment: {
+      drives: { transversus_abdominis: 1.0, rectus_abdominis: 0.88, internal_oblique: 0.84, external_oblique: 0.80 },
+      assists: { psoas_major: 0.56, iliacus: 0.52 },
+      holds: { deep_spinal_muscles: 0.54, quadratus_lumborum: 0.48 },
+    },
+    poseA: {
+      grounded: false,
+      rootOffset: [0, 0.082, 0.993],
+      joints: {
+        root: { flexion: -90 }, neck_01: { flexion: 8 },
+        thigh_l: { flexion: 90, abduction: 6 }, shin_l: { flexion: 90 },
+        thigh_r: { flexion: 90, abduction: 6 }, shin_r: { flexion: 90 },
+        upper_arm_l: { flexion: 90, abduction: 6 }, forearm_l: { flexion: 6 },
+        upper_arm_r: { flexion: 90, abduction: 6 }, forearm_r: { flexion: 6 },
+      },
+      spine: { flexion: 0 },
+    },
+    poseB: {
+      grounded: false,
+      rootOffset: [0, 0.082, 0.993],
+      joints: {
+        root: { flexion: -90 }, neck_01: { flexion: 8 },
+        thigh_l: { flexion: 90, abduction: 6 }, shin_l: { flexion: 90 },
+        thigh_r: { flexion: 20, abduction: 6 }, shin_r: { flexion: 12 },
+        upper_arm_l: { flexion: 156, abduction: 8 }, forearm_l: { flexion: 6 },
+        upper_arm_r: { flexion: 90, abduction: 6 }, forearm_r: { flexion: 6 },
+      },
+      spine: { flexion: 0 },
+    },
+    cues: [
+      '起始仰卧屈髋屈膝各 90°（桌面位），双臂垂直指天，呼气微收肋骨把下背轻压紧贴地面。',
+      '同步缓慢伸出对侧手臂与腿部（示左臂右腿），全程盯住腰椎下方绝不允许出现拱起缝隙。',
+      '远端停顿 1 秒感受深层腹横肌与下腹剧烈抗伸展张力，再稳健收回切换另一侧。',
+    ],
+    mistakes: '常见错误：腿下放太低导致骨盆前倾、下背悬空代偿；或憋气硬撑。',
+  },
+  {
+    id: 'bird_dog',
+    source: 'procedural',
+    name: '鸟狗式',
+    enName: 'Quadruped Bird-Dog',
+    region: 'core',
+    type: '抗旋转后链核心稳定',
+    equipmentLabel: '地面瑜伽垫',
+    prop: null,
+    camera: { azimuth: 58, elevation: 20, distance: 2.24, target: [0, 0.36, -0.05] },
+    primaryMuscleGroup: 'quadratus_lumborum_multifidus',
+    primaryBase: 'deep_spinal_muscles',
+    resistanceDir: [0, -1, 0],
+    resistanceLabel: '对侧悬空产生的抗旋转与抗屈曲扭矩（多裂肌、竖脊肌、腹横肌与臀大肌协同锁稳骨盆）',
+    jointName: '对侧伸肩伸髋 + 抗旋转稳定',
+    recruitment: {
+      drives: { deep_spinal_muscles: 1.0, erector_spinae: 0.88, transversus_abdominis: 0.86 },
+      assists: { quadratus_lumborum: 0.74, internal_oblique: 0.68, external_oblique: 0.64, gluteus_maximus: 0.62, deltoid_anterior: 0.48 },
+      holds: { gluteus_medius: 0.58, serratus_anterior: 0.46 },
+    },
+    poseA: {
+      grounded: false,
+      rootOffset: [0, 0.497, -1.054],
+      joints: { root: { flexion: 86 }, neck_01: { flexion: -34 } },
+      spine: { flexion: 0 },
+      bilateral: { thigh: { flexion: 86, abduction: 8 }, shin: { flexion: 90 }, foot: { dorsiflexion: -32 } },
+    },
+    poseB: {
+      grounded: false,
+      rootOffset: [0, 0.497, -1.054],
+      joints: {
+        root: { flexion: 86 }, neck_01: { flexion: -34 },
+        thigh_l: { flexion: 86, abduction: 8 }, shin_l: { flexion: 90 }, foot_l: { dorsiflexion: -32 },
+        thigh_r: { flexion: -2, abduction: 4 }, shin_r: { flexion: 4 }, foot_r: { dorsiflexion: -14 },
+      },
+      spine: { flexion: 0 },
+    },
+    ikSpec(t) {
+      return {
+        targetR: [-0.20, 0.025, 0.28],
+        poleR: [-0.40, 0.10, -0.90],
+        grip_r: 'pronated',
+        wristFlexDeg_r: -70,
+        fist_r: 0.0,
+        targetL: [0.20 - 0.02 * t, 0.025 + 0.495 * t, 0.28 + 0.50 * t],
+        poleL: [0.25, -0.60, -0.75],
+        grip_l: 'neutral',
+        wristFlexDeg_l: -70 * (1 - t),
+        fist_l: 0.0,
+      };
+    },
+    cues: [
+      '四足跪姿手在肩正下方、膝在髋正下方，收腹沉肩保持颈椎至骶骨成水平一条线。',
+      '呼气向前后远处水平延展对侧手腿（示左臂右腿），后蹬腿高度不超过臀部以免塌腰。',
+      '支撑手推地防耸肩，骨盆严禁翻胯歪斜，顶峰稳停 1–2 秒感受后链与深层束腰同步锁紧。',
+    ],
+    mistakes: '常见错误：后腿抬过高导致腰椎塌陷反弓；或骨盆向外翻转失稳。',
+  },
 ];
 
 // Metadata tags: [equipmentCategory (for planner), movementPattern, equipmentType (for movement UI filter)]
@@ -3262,6 +3455,9 @@ const EXERCISE_META = {
   preacher_curl: ['gym', 'arms', 'machine'],
   incline_push_up: ['bodyweight', 'horizontal_push', 'bodyweight'],
   underhand_lat_pulldown: ['gym', 'vertical_pull', 'cable'],
+  reverse_crunch: ['bodyweight', 'core', 'bodyweight'],
+  dead_bug: ['bodyweight', 'core', 'bodyweight'],
+  bird_dog: ['bodyweight', 'core', 'bodyweight'],
 };
 
 export const FITNESS_MUSCLE_MAP = {};
@@ -3271,10 +3467,13 @@ export const MUSCLE_ZH_BY_BASE = { ...EXTRA_MUSCLE_ZH };
 
 for (const m of FITNESS_MUSCLES) {
   FITNESS_MUSCLE_MAP[m.id] = m;
+  const distinctBases = new Set(m.heads.map((h) => h.base));
   for (const h of m.heads) {
     BASE_TO_GROUP[h.base] = m;
-    if (h.pullDirL) BASE_PULL_DIR[h.base] = h.pullDirL;
-    MUSCLE_ZH_BY_BASE[h.base] = m.heads.length > 1 ? `${m.name.split('（')[0]}·${h.name.split('（')[0]}` : m.name.split('（')[0];
+    if (h.pullDirL && !BASE_PULL_DIR[h.base]) BASE_PULL_DIR[h.base] = h.pullDirL;
+    if (!MUSCLE_ZH_BY_BASE[h.base]) {
+      MUSCLE_ZH_BY_BASE[h.base] = distinctBases.size > 1 ? `${m.name.split('（')[0]}·${h.name.split('（')[0]}` : m.name.split('（')[0];
+    }
   }
 }
 
