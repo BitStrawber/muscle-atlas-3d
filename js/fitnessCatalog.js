@@ -2948,7 +2948,7 @@ export const RIGGED_EXERCISES = [
     type: '固定器械下肢大复合',
     equipmentLabel: '45° 斜向倒蹬机',
     prop: 'leg_press_machine',
-    camera: { azimuth: 62, elevation: 14, distance: 3.18, target: [0, 0.78, 0.14] },
+    camera: { azimuth: 56, elevation: 14, distance: 2.55, target: [0, 0.78, 0.14] },
     primaryMuscleGroup: 'quadriceps',
     primaryBase: 'vastus_lateralis',
     resistanceDir: [0, -0.71, -0.71],
@@ -2961,23 +2961,24 @@ export const RIGGED_EXERCISES = [
     },
     poseA: {
       grounded: false,
-      rootOffset: [0, -0.02, 0.50],
-      joints: { root: { flexion: -55 }, neck_01: { flexion: 16 } },
+      rootOffset: [0, -0.06, 0.45],
+      joints: { root: { flexion: -50 }, neck_01: { flexion: 14 } },
       spine: { flexion: -4 },
-      bilateral: { scapula: { protraction: -6, elevation: -4 }, thigh: { flexion: 143, abduction: 10 }, shin: { flexion: 109 }, foot: { dorsiflexion: 33 } },
+      bilateral: { scapula: { protraction: -6, elevation: -4 }, thigh: { flexion: 134, abduction: 16, rotation: 4 }, shin: { flexion: 100, rotation: -17 }, foot: { dorsiflexion: 48, inversion: 27 } },
     },
     poseB: {
       grounded: false,
-      rootOffset: [0, -0.02, 0.50],
-      joints: { root: { flexion: -55 }, neck_01: { flexion: 16 } },
+      rootOffset: [0, -0.06, 0.45],
+      joints: { root: { flexion: -50 }, neck_01: { flexion: 14 } },
       spine: { flexion: -4 },
-      bilateral: { scapula: { protraction: -6, elevation: -4 }, thigh: { flexion: 94, abduction: 10 }, shin: { flexion: 15 }, foot: { dorsiflexion: -6 } },
+      bilateral: { scapula: { protraction: -6, elevation: -4 }, thigh: { flexion: 96, abduction: 7, rotation: 0 }, shin: { flexion: 22, rotation: -6 }, foot: { dorsiflexion: 9, inversion: 9 } },
     },
     ikSpec(t, sm, solver) {
-      // Exact analytical 45° linear leg press kinematics matching low twin chrome rails + -42° diamond footplate!
-      const s = (1 - t) * 0.34;
-      const dz = 0.51 - 0.7071 * s;
-      const dy = 0.635 - 0.7071 * s;
+      // Exact analytical 45° linear leg press kinematics — athletic shoulder-width stance (~37cm),
+      // knees tracking cleanly over toes, and ankle inversion/shin counter-rotation cancelling foot skew!
+      const s = (1 - t) * 0.28;
+      const dz = 0.565 - 0.7071 * s;
+      const dy = 0.575 - 0.7071 * s;
       const d = Math.hypot(dz, dy);
       const L1 = 0.4223;
       const L2 = 0.3995;
@@ -2986,18 +2987,22 @@ export const RIGGED_EXERCISES = [
       const cosK = Math.max(-1, Math.min(1, (L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2)));
       const alpha = Math.acos(cosA) * (180 / Math.PI);
       const kneeFlex = 180 - Math.acos(cosK) * (180 / Math.PI);
-      const thighFlex = (phi + alpha) - 55;
+      const thighFlex = (phi + alpha) - 50;
       const shinWorld = (phi + alpha) - kneeFlex;
-      const footDf = 32.9 - 0.875 * (shinWorld - 89.0);
+      const thighAbd = 7.0 + 9.0 * (1 - t);
+      const thighRot = 4.0 * (1 - t);
+      const footDf = 39.0 - 0.96 * (shinWorld - 93.0);
+      const footInv = 0.46 * footDf + 5.0;
+      const shinRot = -0.34 * Math.max(0, footDf) - 4.0;
       const pel = solver.getBoneWorldPos('pelvis');
       return {
         bilateral: {
-          thigh: { flexion: thighFlex, abduction: 10 },
-          shin: { flexion: kneeFlex },
-          foot: { dorsiflexion: footDf },
+          thigh: { flexion: thighFlex, abduction: thighAbd, rotation: thighRot },
+          shin: { flexion: kneeFlex, rotation: shinRot },
+          foot: { dorsiflexion: footDf, inversion: footInv },
         },
-        targetL: [0.31, pel.y - 0.02, pel.z + 0.08],
-        poleL: [0.46, -0.35, -0.82],
+        targetL: [0.27, pel.y - 0.05, pel.z + 0.06],
+        poleL: [0.52, -0.35, -0.78],
         grip: 'neutral',
         fist: 1.0,
       };
