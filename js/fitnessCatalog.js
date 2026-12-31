@@ -1712,7 +1712,7 @@ export const RIGGED_EXERCISES = [
     type: '脊柱屈曲孤立',
     equipmentLabel: '地面核心孤立',
     prop: null,
-    camera: { azimuth: 54, elevation: 24, distance: 2.0, target: [0, 0.28, 0.38] },
+    camera: { azimuth: 56, elevation: 22, distance: 2.08, target: [0, 0.28, 0.22] },
     primaryMuscleGroup: 'rectus_abdominis',
     primaryBase: 'rectus_abdominis',
     primarySegment: 'upper',
@@ -1725,30 +1725,40 @@ export const RIGGED_EXERCISES = [
       holds: { sternocleidomastoid: 0.32, rectus_femoris: 0.28 },
     },
     poseA: {
-      grounded: true,
-      rootOffset: [0, 0.08, 0.68],
-      joints: { root: { flexion: -88 }, neck_01: { flexion: 18 } },
-      spine: { flexion: -4 },
+      grounded: false,
+      rootOffset: [0, 0.077, 0.993],
+      joints: {
+        root: { flexion: -90 }, neck_01: { flexion: 10 },
+        spine_01: { flexion: 0 }, spine_02: { flexion: 0 }, spine_03: { flexion: 0 },
+        spine_04: { flexion: -2 }, spine_05: { flexion: -2 },
+      },
       bilateral: {
-        upper_arm: { flexion: 44, abduction: 42 },
-        forearm: { flexion: 118 },
-        thigh: { flexion: 44, abduction: 10 },
-        shin: { flexion: 92 },
+        thigh: { flexion: 46, abduction: 10 },
+        shin: { flexion: 114 },
         foot: { dorsiflexion: -30 },
       },
     },
     poseB: {
-      grounded: true,
-      rootOffset: [0, 0.08, 0.68],
-      joints: { root: { flexion: -88 }, neck_01: { flexion: 26 } },
-      spine: { flexion: 44 },
+      grounded: false,
+      rootOffset: [0, 0.077, 0.993],
+      joints: {
+        root: { flexion: -90 }, neck_01: { flexion: 20 },
+        spine_01: { flexion: 4 }, spine_02: { flexion: 12 }, spine_03: { flexion: 16 },
+        spine_04: { flexion: 14 }, spine_05: { flexion: 10 },
+      },
       bilateral: {
-        upper_arm: { flexion: 44, abduction: 42 },
-        forearm: { flexion: 118 },
-        thigh: { flexion: 44, abduction: 10 },
-        shin: { flexion: 92 },
+        thigh: { flexion: 46, abduction: 10 },
+        shin: { flexion: 114 },
         foot: { dorsiflexion: -30 },
       },
+    },
+    ikSpec(t, sm) {
+      return {
+        targetL: [0.20, sm.y + 0.02 + 0.14 * t, sm.z + 0.44 + 0.14 * t],
+        poleL: [0.46, -0.35, -0.45],
+        grip: 'pronated',
+        fist: 0.0,
+      };
     },
     cues: [
       '专注缩短肋骨下缘与耻骨间距，下背贴地即可实现腹直肌全行程收缩。',
@@ -2593,10 +2603,13 @@ export const RIGGED_EXERCISES = [
     },
     poseB: {
       grounded: false,
-      rootOffset: [0, 0.36, -0.04],
-      joints: { root: { flexion: -16 } },
-      spine: { flexion: 34 },
-      bilateral: { scapula: { elevation: 4, upward: 24 }, thigh: { flexion: 92, abduction: 4 }, shin: { flexion: 18 }, foot: { dorsiflexion: -16 } },
+      rootOffset: [0, 0.431, 0.270],
+      joints: {
+        root: { flexion: -28 },
+        spine_01: { flexion: 14 }, spine_02: { flexion: 12 }, spine_03: { flexion: 6 },
+        spine_04: { flexion: 2 }, spine_05: { flexion: 0 },
+      },
+      bilateral: { scapula: { elevation: 4, upward: 24 }, thigh: { flexion: 110, abduction: 4 }, shin: { flexion: 18 }, foot: { dorsiflexion: -16 } },
     },
     ikSpec() {
       return {
@@ -3269,22 +3282,28 @@ export const RIGGED_EXERCISES = [
     },
     poseA: {
       grounded: false,
-      rootOffset: [0, 0.082, 0.993],
-      joints: { root: { flexion: -90 }, neck_01: { flexion: 10 } },
-      spine: { flexion: 0 },
-      bilateral: { thigh: { flexion: 68, abduction: 8 }, shin: { flexion: 84 }, foot: { dorsiflexion: -10 } },
+      rootOffset: [0, 0.077, 0.993],
+      joints: {
+        root: { flexion: -90 }, neck_01: { flexion: 8 },
+        spine_01: { flexion: 0 }, spine_02: { flexion: 0 }, spine_03: { flexion: 0 },
+        spine_04: { flexion: 0 }, spine_05: { flexion: 0 },
+      },
+      bilateral: { thigh: { flexion: 42, abduction: 8 }, shin: { flexion: 88 }, foot: { dorsiflexion: -10 } },
     },
     poseB: {
       grounded: false,
-      rootOffset: [0, 0.571, 0.918],
-      joints: { root: { flexion: -118 }, neck_01: { flexion: 12 } },
-      spine: { flexion: 30 },
-      bilateral: { thigh: { flexion: 114, abduction: 8 }, shin: { flexion: 106 }, foot: { dorsiflexion: -12 } },
+      rootOffset: [0, 0.783, 0.787],
+      joints: {
+        root: { flexion: -134 }, neck_01: { flexion: 10 },
+        spine_01: { flexion: 16 }, spine_02: { flexion: 14 }, spine_03: { flexion: 10 },
+        spine_04: { flexion: 4 }, spine_05: { flexion: 0 },
+      },
+      bilateral: { thigh: { flexion: 118, abduction: 8 }, shin: { flexion: 112 }, foot: { dorsiflexion: -12 } },
     },
     ikSpec() {
       return {
-        targetL: [0.34, 0.03, 0.08],
-        poleL: [0.65, 0.28, -0.20],
+        targetL: [0.27, 0.03, 0.18],
+        poleL: [0.48, 0.04, -0.35],
         grip: 'pronated',
         wristFlexDeg: -4,
         fist: 0.0,
@@ -3320,27 +3339,55 @@ export const RIGGED_EXERCISES = [
     },
     poseA: {
       grounded: false,
-      rootOffset: [0, 0.082, 0.993],
+      rootOffset: [0, 0.077, 0.993],
       joints: {
-        root: { flexion: -90 }, neck_01: { flexion: 8 },
-        thigh_l: { flexion: 90, abduction: 6 }, shin_l: { flexion: 90 },
-        thigh_r: { flexion: 90, abduction: 6 }, shin_r: { flexion: 90 },
-        upper_arm_l: { flexion: 90, abduction: 6 }, forearm_l: { flexion: 6 },
-        upper_arm_r: { flexion: 90, abduction: 6 }, forearm_r: { flexion: 6 },
+        root: { flexion: -90 }, neck_01: { flexion: 6 },
+        thigh_l: { flexion: 90, abduction: 6 }, shin_l: { flexion: 90 }, foot_l: { dorsiflexion: 10 },
+        thigh_r: { flexion: 90, abduction: 6 }, shin_r: { flexion: 90 }, foot_r: { dorsiflexion: 10 },
       },
       spine: { flexion: 0 },
     },
     poseB: {
       grounded: false,
-      rootOffset: [0, 0.082, 0.993],
+      rootOffset: [0, 0.077, 0.993],
       joints: {
-        root: { flexion: -90 }, neck_01: { flexion: 8 },
-        thigh_l: { flexion: 90, abduction: 6 }, shin_l: { flexion: 90 },
-        thigh_r: { flexion: 20, abduction: 6 }, shin_r: { flexion: 12 },
-        upper_arm_l: { flexion: 156, abduction: 8 }, forearm_l: { flexion: 6 },
-        upper_arm_r: { flexion: 90, abduction: 6 }, forearm_r: { flexion: 6 },
+        root: { flexion: -90 }, neck_01: { flexion: 6 },
+        thigh_l: { flexion: 90, abduction: 6 }, shin_l: { flexion: 90 }, foot_l: { dorsiflexion: 10 },
+        thigh_r: { flexion: 2, abduction: 6 }, shin_r: { flexion: 4 }, foot_r: { dorsiflexion: 12 },
       },
       spine: { flexion: 0 },
+    },
+    poseBAlt: {
+      grounded: false,
+      rootOffset: [0, 0.077, 0.993],
+      joints: {
+        root: { flexion: -90 }, neck_01: { flexion: 6 },
+        thigh_r: { flexion: 90, abduction: 6 }, shin_r: { flexion: 90 }, foot_r: { dorsiflexion: 10 },
+        thigh_l: { flexion: 2, abduction: 6 }, shin_l: { flexion: 4 }, foot_l: { dorsiflexion: 12 },
+      },
+      spine: { flexion: 0 },
+    },
+    ikSpec(t) {
+      const ang = ((90 + 78 * t) * Math.PI) / 180;
+      return {
+        targetL: [0.18, 0.152 + 0.55 * Math.sin(ang), -0.322 + 0.55 * Math.cos(ang)],
+        poleL: [0.22, -0.40, 0.85],
+        targetR: [-0.18, 0.702, -0.322],
+        poleR: [-0.22, -0.40, 0.85],
+        grip: 'neutral',
+        fist: 0.0,
+      };
+    },
+    ikSpecAlt(t) {
+      const ang = ((90 + 78 * t) * Math.PI) / 180;
+      return {
+        targetL: [0.18, 0.702, -0.322],
+        poleL: [0.22, -0.40, 0.85],
+        targetR: [-0.18, 0.152 + 0.55 * Math.sin(ang), -0.322 + 0.55 * Math.cos(ang)],
+        poleR: [-0.22, -0.40, 0.85],
+        grip: 'neutral',
+        fist: 0.0,
+      };
     },
     cues: [
       '起始仰卧屈髋屈膝各 90°（桌面位），双臂垂直指天，呼气微收肋骨把下背轻压紧贴地面。',
@@ -3358,7 +3405,7 @@ export const RIGGED_EXERCISES = [
     type: '抗旋转后链核心稳定',
     equipmentLabel: '地面瑜伽垫',
     prop: null,
-    camera: { azimuth: 58, elevation: 20, distance: 2.24, target: [0, 0.36, -0.05] },
+    camera: { azimuth: 128, elevation: 24, distance: 2.30, target: [0, 0.36, -0.05] },
     primaryMuscleGroup: 'quadratus_lumborum_multifidus',
     primaryBase: 'deep_spinal_muscles',
     resistanceDir: [0, -1, 0],
@@ -3382,22 +3429,48 @@ export const RIGGED_EXERCISES = [
       joints: {
         root: { flexion: 86 }, neck_01: { flexion: -34 },
         thigh_l: { flexion: 86, abduction: 8 }, shin_l: { flexion: 90 }, foot_l: { dorsiflexion: -32 },
-        thigh_r: { flexion: -2, abduction: 4 }, shin_r: { flexion: 4 }, foot_r: { dorsiflexion: -14 },
+        thigh_r: { flexion: -2, abduction: 4 }, shin_r: { flexion: 4 }, foot_r: { dorsiflexion: 14 },
+      },
+      spine: { flexion: 0 },
+    },
+    poseBAlt: {
+      grounded: false,
+      rootOffset: [0, 0.497, -1.054],
+      joints: {
+        root: { flexion: 86 }, neck_01: { flexion: -34 },
+        thigh_r: { flexion: 86, abduction: 8 }, shin_r: { flexion: 90 }, foot_r: { dorsiflexion: -32 },
+        thigh_l: { flexion: -2, abduction: 4 }, shin_l: { flexion: 4 }, foot_l: { dorsiflexion: 14 },
       },
       spine: { flexion: 0 },
     },
     ikSpec(t) {
+      const ang = ((-88 + 88 * t) * Math.PI) / 180;
       return {
         targetR: [-0.20, 0.025, 0.28],
         poleR: [-0.40, 0.10, -0.90],
         grip_r: 'pronated',
         wristFlexDeg_r: -70,
         fist_r: 0.0,
-        targetL: [0.20 - 0.02 * t, 0.025 + 0.495 * t, 0.28 + 0.50 * t],
-        poleL: [0.25, -0.60, -0.75],
+        targetL: [0.19 - 0.01 * t, Math.max(0.025, 0.51 + 0.55 * Math.sin(ang)), 0.26 + 0.57 * Math.cos(ang)],
+        poleL: [0.22, -0.75, -0.60],
         grip_l: 'neutral',
         wristFlexDeg_l: -70 * (1 - t),
         fist_l: 0.0,
+      };
+    },
+    ikSpecAlt(t) {
+      const ang = ((-88 + 88 * t) * Math.PI) / 180;
+      return {
+        targetL: [0.20, 0.025, 0.28],
+        poleL: [0.40, 0.10, -0.90],
+        grip_l: 'pronated',
+        wristFlexDeg_l: -70,
+        fist_l: 0.0,
+        targetR: [-0.19 + 0.01 * t, Math.max(0.025, 0.51 + 0.55 * Math.sin(ang)), 0.26 + 0.57 * Math.cos(ang)],
+        poleR: [-0.22, -0.75, -0.60],
+        grip_r: 'neutral',
+        wristFlexDeg_r: -70 * (1 - t),
+        fist_r: 0.0,
       };
     },
     cues: [

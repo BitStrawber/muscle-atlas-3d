@@ -3,7 +3,7 @@
 // 已安装到 iPhone / 安卓主屏幕的 App 就会自动提示“发现新版本，立即更新”。
 // 重型 3D 模型资源单独存放在 ASSET_CACHE 中，日常更新代码无需重复下载 8 MB 模型！
 
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '2.5.3';
 const CORE_CACHE = `muscle-atlas-core-v${APP_VERSION}`;
 const ASSET_CACHE = 'muscle-atlas-assets-v1';
 

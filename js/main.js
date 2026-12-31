@@ -947,6 +947,20 @@ function refreshPalette(pulse = 0) {
   updateHiddenLayersUI();
 }
 
+function applyProceduralPhase(ex, repPhase) {
+  if (ex.poseBAlt) {
+    const secondHalf = repPhase >= 0.5;
+    const localU = secondHalf ? (repPhase - 0.5) * 2 : repPhase * 2;
+    const blend = 0.5 - 0.5 * Math.cos(localU * Math.PI * 2);
+    const pB = secondHalf ? ex.poseBAlt : ex.poseB;
+    const ik = secondHalf ? (ex.ikSpecAlt || ex.ikSpec) : ex.ikSpec;
+    poseSolver.applyBlendedPose(ex.poseA, pB, blend, ik);
+    return;
+  }
+  const blend = 0.5 - 0.5 * Math.cos(repPhase * Math.PI * 2);
+  poseSolver.applyBlendedPose(ex.poseA, ex.poseB, blend, ex.ikSpec);
+}
+
 // --- Pre-sample Strain Curve & Dynamic Auto-Camera Bounding Box (works for BOTH procedural & clip exercises!) ---
 function computeExerciseProfile(exercise) {
   if (!forceEngine || !poseSolver) return null;
@@ -986,8 +1000,7 @@ function computeExerciseProfile(exercise) {
     // Procedural Gym Exercise: smooth cosine cycle 0 (poseA) -> 0.5 (poseB) -> 1.0 (poseA)
     for (let i = 0; i <= sampleCount; i++) {
       const u = i / sampleCount;
-      const blend = 0.5 - 0.5 * Math.cos(u * Math.PI * 2);
-      poseSolver.applyBlendedPose(exercise.poseA, exercise.poseB, blend, exercise.ikSpec);
+      applyProceduralPhase(exercise, u);
       strains[i] = forceEngine.measureCellStrain(leftCell);
       if (i % 4 === 0) {
         for (const b of trackBones) { b.getWorldPosition(tmpV); box.expandByPoint(tmpV); }
@@ -1247,8 +1260,7 @@ function activateExercise(exerciseId) {
     const anchorT = ex.propAnchorT ?? 0;
     poseSolver.applyBlendedPose(ex.poseA, ex.poseB, anchorT, ex.ikSpec);
     if (gymProps) gymProps.lockStationaryProps(ex.prop, poseSolver, ex.id);
-    const blend = 0.5 - 0.5 * Math.cos(state.repPhase * Math.PI * 2);
-    poseSolver.applyBlendedPose(ex.poseA, ex.poseB, blend, ex.ikSpec);
+    applyProceduralPhase(ex, state.repPhase);
     if (gymProps) gymProps.update(ex.prop, poseSolver, ex.id);
   }
 
@@ -3328,8 +3340,7 @@ function bindEvents() {
       activeAction.time = state.repPhase * exerciseStrainProfile.duration;
       mixer.update(0);
     } else if (ex.source === 'procedural' && poseSolver) {
-      const blend = 0.5 - 0.5 * Math.cos(state.repPhase * Math.PI * 2);
-      poseSolver.applyBlendedPose(ex.poseA, ex.poseB, blend, ex.ikSpec);
+      applyProceduralPhase(ex, state.repPhase);
       if (gymProps) gymProps.update(ex.prop, poseSolver, ex.id);
     }
     poseDirty = true;
@@ -3492,10 +3503,10 @@ function animate() {
         const dur = Math.max(0.001, exerciseStrainProfile.duration);
         state.repPhase = (activeAction.time % dur) / dur;
       } else {
-        // Smooth ~3.4s procedural rep cycle
-        state.repPhase = (state.repPhase + (dt * state.speed) / 3.4) % 1.0;
-        const blend = 0.5 - 0.5 * Math.cos(state.repPhase * Math.PI * 2);
-        poseSolver.applyBlendedPose(ex.poseA, ex.poseB, blend, ex.ikSpec);
+        // Smooth procedural rep cycle (5.2s full L+R cycle for alternating core drills)
+        const cycleDur = ex.poseBAlt ? 5.2 : 3.4;
+        state.repPhase = (state.repPhase + (dt * state.speed) / cycleDur) % 1.0;
+        applyProceduralPhase(ex, state.repPhase);
         if (gymProps) gymProps.update(ex.prop, poseSolver, ex.id);
       }
       dom.phaseSlider.value = Math.round(state.repPhase * 1000);
